@@ -1,5 +1,31 @@
 # Mudanças
 
+## 1.1.6 — dezembro de 2026
+
+**Marca #bea em qualquer conversa**
+- "#beatitude" ou "#bea" numa mensagem sua, em qualquer conversa direta ou
+  grupo, vira um pedido ao Beatitude, como se você tivesse escrito no grupo.
+  O pedido é o resto da mensagem; só "#bea" pede o próximo passo combinado.
+- A ponte espera 2 minutos, lê só aquela conversa (até 30 mensagens ou 24 h
+  antes, e o que chegou nos 2 minutos depois) e responde no grupo Beatitude.
+  Na conversa de origem nada é escrito: mensagem para a pessoa vira cartão
+  e sempre espera o *sim*, mesmo com horário.
+- Marca que chega atrasada (Mac dormindo) não roda sozinha: ao conectar, a
+  ponte avisa quantas ficaram, e *#agir* no grupo trata as de hoje.
+- Cada marca roda uma vez só, mesmo depois de reiniciar ou reconectar. O que a
+  própria ponte envia nunca vira marca. Só texto digitado; áudio, não.
+- O texto da outra pessoa não vai ao app, aos logs nem ao histórico de
+  pedidos: ao app vai só "#bea na conversa com X: pedido".
+
+**Evento de agenda pelo Beatitude, no Google ou no Microsoft**
+- O mordomo não cria mais evento pelo conector (Google, Outlook ou iPhone):
+  ele monta o evento e a ponte o cria pela rota do app. Com convidados, o
+  convite espera o *sim* com o número que o app devolver; o mordomo não
+  escreve número de sim.
+- Agenda do app não conectada: o evento vai para a agenda do iPhone, se
+  estiver ligada, e o grupo é avisado. Ajustar um evento que já existe segue
+  pelo conector.
+
 ## 1.1.5 — novembro de 2026
 
 **O app mudou de endereço: beatitude.ai**

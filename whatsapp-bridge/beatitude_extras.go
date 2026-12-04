@@ -324,6 +324,12 @@ const (
 // destino, grava os validos num lote novo e ja agenda os que tem horario com
 // folga. Nunca fica calado: rascunho descartado vira aviso no cartao.
 func beatitudeTratarRascunhos(resposta, grupo, pedido string, anexos ...beatitudeAnexo) beatitudeRascunhosInfo {
+	return beatitudeTratarRascunhosOpc(resposta, grupo, pedido, false, anexos...)
+}
+
+// beatitudeTratarRascunhosOpc: semProgramar = nenhum rascunho nasce
+// programado, nem com horário folgado; todos esperam o sim (marca #bea).
+func beatitudeTratarRascunhosOpc(resposta, grupo, pedido string, semProgramar bool, anexos ...beatitudeAnexo) beatitudeRascunhosInfo {
 	m := beatitudeBlocoRe.FindStringSubmatch(resposta)
 	info := beatitudeRascunhosInfo{Visivel: beatitudeTirarMarca(beatitudeBlocoRe.ReplaceAllString(resposta, ""))}
 	if m == nil {
@@ -403,7 +409,7 @@ func beatitudeTratarRascunhos(resposta, grupo, pedido string, anexos ...beatitud
 		// Horario com folga, conversa conhecida: ja fica programada. Numero
 		// sem conversa anterior nunca sai sem o sim (pode ser numero errado).
 		programada := false
-		if !quando.IsZero() && quando.Sub(agora) > beatitudeFolgaSemSim && !semConversa {
+		if !semProgramar && !quando.IsZero() && quando.Sub(agora) > beatitudeFolgaSemSim && !semConversa {
 			linha := beatitudeRascunhoLinha{id: id, n: n, jid: jid, texto: texto, enviarEm: &quando,
 				anexoMsgID: anexoMsgID, anexoNome: anexoTxt}
 			if caminho, cerr := beatitudeCaminhoDoRascunho(linha); cerr == nil {

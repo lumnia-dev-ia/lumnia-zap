@@ -29,7 +29,8 @@ nova é ignorado, e valem os textos compilados.
   horario, agendadas, anexo, voz, sem_instrucoes, responder, terceiros, fazer_direto,
   o_que_alcanco, aprender, caderno, chrome_nunca, navegador,
   navegador_leitura, viagem, restaurante, audio, economia, perfil,
-  ignorar_grupo, pendentes, temas, bastao, negada, midia. A hora atual
+  ignorar_grupo, pendentes, temas, evento, bastao, negada, midia (e marca,
+  só nos pedidos da marca #bea). A hora atual
   (`agora`) não se troca.
 - `{maquina}` e `{grupo}` no texto viram o nome da máquina e o JID do grupo.
 - `conectores`: texto da regra de cada conector, pelo ID do catálogo.

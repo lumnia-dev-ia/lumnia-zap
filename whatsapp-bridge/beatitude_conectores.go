@@ -41,7 +41,8 @@ var beatitudeConectores = []beatitudeConector{
 		ID:         "google",
 		Nome:       "Google (Agenda, Gmail, Drive)",
 		Servidores: []string{"Google_Calendar", "Gmail", "Google_Drive"},
-		// Agenda: ler e criar/ajustar eventos dela (degrau 1, reversivel).
+		// Agenda: ler e ajustar eventos dela. Criar e pelo bloco <evento>, que a
+		// ponte manda a rota criar-evento do Beatitude (03-12).
 		// Gmail: ler e deixar RASCUNHO. Drive: so leitura. As perigosas ficam
 		// nas negadas, que vencem as liberadas.
 		Liberadas: []string{
@@ -55,14 +56,16 @@ var beatitudeConectores = []beatitudeConector{
 			"mcp__claude_ai_Gmail__trash_message", "mcp__claude_ai_Gmail__trash_thread",
 			"mcp__claude_ai_Gmail__delete_draft", "mcp__claude_ai_Gmail__delete_label",
 			"mcp__claude_ai_Gmail__mark_message_spam", "mcp__claude_ai_Gmail__mark_thread_spam",
-			// Agenda: nao apaga e nao responde convite em nome da pessoa
+			// Agenda: nao cria (vai pela rota do Beatitude), nao apaga e nao
+			// responde convite em nome da pessoa
+			"mcp__claude_ai_Google_Calendar__create_event",
 			"mcp__claude_ai_Google_Calendar__delete_event", "mcp__claude_ai_Google_Calendar__respond_to_event",
 			// Drive: so leitura
 			"mcp__claude_ai_Google_Drive__share_file", "mcp__claude_ai_Google_Drive__trash_file",
 			"mcp__claude_ai_Google_Drive__update_file", "mcp__claude_ai_Google_Drive__create_file",
 			"mcp__claude_ai_Google_Drive__copy_file",
 		},
-		Regra: "Agenda Google: você pode ler, criar e ajustar eventos da pessoa, SEMPRE sem convidados: convidar alguém é mandar algo a outra pessoa e precisa do sim dela. Evento \"com\" alguém (\"almoço com a Lisiane sábado 14h\") sai só na agenda dela; se ela quiser convidar, crie uma ação com criar_acao do Beatitude (canal convite, destino a pessoa) e diga em uma linha que o convite sai quando ela responder sim com o número que o Beatitude der. Confira conflito antes; havendo, crie mesmo assim só se ela tiver sido explícita, e avise do conflito. Duração padrão: almoço e jantar 1h30, reunião 1h, café 30 min. Não apague eventos.\n" +
+		Regra: "Agenda Google: você pode ler a agenda e ajustar um evento que já existe (update_event), sempre sem convidados. Criar evento é só pelo bloco <evento> (regra da agenda), nunca por ferramenta. Não apague eventos.\n" +
 			"Gmail: você pode ler e criar RASCUNHOS (nunca enviar). Quando ela pedir um e-mail, deixe o rascunho no Gmail e diga para quem ficou e o assunto.\n" +
 			"Drive: só leitura, para achar e resumir arquivos.",
 	},
@@ -84,14 +87,14 @@ var beatitudeConectores = []beatitudeConector{
 			"mcp__claude_ai_Microsoft_365__chat_message_search",
 			"mcp__claude_ai_Microsoft_365__outlook_create_draft",
 			"mcp__claude_ai_Microsoft_365__outlook_create_reply_draft",
-			"mcp__claude_ai_Microsoft_365__outlook_create_event",
-			"mcp__claude_ai_Microsoft_365__outlook_update_event",
+			"mcp__claude_ai_Microsoft_365__outlook_update_event", // criar: bloco <evento> (03-12)
 			"mcp__claude_ai_Microsoft_365__sharepoint_search",
 			"mcp__claude_ai_Microsoft_365__sharepoint_folder_search",
 		},
 		Negadas: []string{ // redundante com a lista fechada, por garantia
 			"mcp__claude_ai_Microsoft_365__outlook_send_mail", "mcp__claude_ai_Microsoft_365__outlook_send_draft",
 			"mcp__claude_ai_Microsoft_365__outlook_forward_mail", "mcp__claude_ai_Microsoft_365__outlook_create_reply_all_draft",
+			"mcp__claude_ai_Microsoft_365__outlook_create_event",
 			"mcp__claude_ai_Microsoft_365__outlook_delete_event", "mcp__claude_ai_Microsoft_365__outlook_respond_to_event",
 			"mcp__claude_ai_Microsoft_365__outlook_trash_thread", "mcp__claude_ai_Microsoft_365__outlook_batch_delete_messages",
 			"mcp__claude_ai_Microsoft_365__outlook_delete_draft", "mcp__claude_ai_Microsoft_365__outlook_set_vacation",
@@ -101,7 +104,7 @@ var beatitudeConectores = []beatitudeConector{
 			"mcp__claude_ai_Microsoft_365__sharepoint_copy_item", "mcp__claude_ai_Microsoft_365__sharepoint_move_item",
 			"mcp__claude_ai_Microsoft_365__sharepoint_rename_item", "mcp__claude_ai_Microsoft_365__sharepoint_create_folder",
 		},
-		Regra: "Microsoft (quem usa Outlook): as mesmas regras do Google pelo conector Microsoft 365. Ler e-mail e agenda; e-mail só como RASCUNHO (outlook_create_draft ou outlook_create_reply_draft), nunca enviar; evento só na agenda dela e sem convidados (outlook_create_event, outlook_update_event). Use o Google ou o Microsoft conforme o que estiver conectado; se os dois estiverem, a agenda e o e-mail de trabalho costumam ser os do Microsoft. Arquivos do OneDrive e do SharePoint: só leitura, para achar (sharepoint_search, sharepoint_folder_search) e resumir (read_resource); nunca criar, mover, renomear nem apagar.",
+		Regra: "Microsoft (quem usa Outlook): as mesmas regras do Google pelo conector Microsoft 365. Ler e-mail e agenda; e-mail só como RASCUNHO (outlook_create_draft ou outlook_create_reply_draft), nunca enviar; agenda: ler e ajustar um evento que já existe (outlook_update_event), sem convidados; criar evento é só pelo bloco <evento>. Use o Google ou o Microsoft conforme o que estiver conectado; se os dois estiverem, a agenda e o e-mail de trabalho costumam ser os do Microsoft. Arquivos do OneDrive e do SharePoint: só leitura, para achar (sharepoint_search, sharepoint_folder_search) e resumir (read_resource); nunca criar, mover, renomear nem apagar.",
 	},
 	{
 		ID:   "timao",
@@ -210,17 +213,18 @@ var beatitudeFerramentasBase = []string{
 	"mcp__lumnia-zap__get_message_context",
 	"mcp__lumnia-zap__search_contacts",
 	// Agenda da Apple (agenda_apple.go): o MCP so registra estas quando a
-	// pessoa configurou a senha de app; liberar aqui nao cria nada sozinho.
+	// pessoa configurou a senha de app. So leitura: criar evento vai pela
+	// rota do Beatitude, e o iCloud fica so como reserva da ponte (03-12).
 	"mcp__lumnia-zap__agenda_listar",
 	"mcp__lumnia-zap__agenda_buscar",
 	"mcp__lumnia-zap__agenda_livre",
-	"mcp__lumnia-zap__agenda_criar",
 	"mcp__beatitude",           // registrado com `claude mcp add ... beatitude`
 	"mcp__claude_ai_Beatitude", // ou o conector do claude.ai, quando sincronizado
 	"WebSearch",                // pesquisa simples (horario, endereco, telefone)
 }
 
 var beatitudeNegadasBase = []string{
+	"mcp__lumnia-zap__agenda_criar", // evento: bloco <evento> -> rota criar-evento (03-12)
 	"mcp__lumnia-zap__send_message",
 	"mcp__lumnia-zap__send_file",
 	"mcp__lumnia-zap__send_audio_message",

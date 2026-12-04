@@ -255,33 +255,11 @@ func ponteFazer(req *http.Request) (*http.Response, error) {
 
 // ponteChamar faz POST JSON na rota da ponte com o token deste Mac.
 func ponteChamar(rota string, corpo interface{}, saida interface{}) (int, error) {
-	ponte.mu.Lock()
-	token := ponte.cfg.Token
-	base := ponte.cfg.URL
-	ponte.mu.Unlock()
-	if token == "" {
-		return 0, fmt.Errorf("Mac não pareado com o app")
-	}
-	base = ponteBase(base)
-	b, err := json.Marshal(corpo)
+	status, dados, err := ponteChamarBruto(rota, corpo)
 	if err != nil {
-		return 0, err
+		return status, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), ponteTimeoutHTTP)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+rota, bytes.NewReader(b))
-	if err != nil {
-		return 0, err
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+token)
-	resp, err := ponteFazer(req)
-	if err != nil {
-		return 0, err
-	}
-	defer resp.Body.Close()
-	dados, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
-	if resp.StatusCode != http.StatusOK {
+	if status != http.StatusOK {
 		var e struct {
 			Erro string `json:"erro"`
 		}
@@ -289,14 +267,46 @@ func ponteChamar(rota string, corpo interface{}, saida interface{}) (int, error)
 		if e.Erro == "" {
 			e.Erro = beatitudeCurto(string(dados), 80)
 		}
-		return resp.StatusCode, &ponteErroHTTP{resp.StatusCode, e.Erro}
+		return status, &ponteErroHTTP{status, e.Erro}
 	}
 	if saida != nil {
 		if err := json.Unmarshal(dados, saida); err != nil {
-			return resp.StatusCode, fmt.Errorf("resposta inesperada de %s: %v", rota, err)
+			return status, fmt.Errorf("resposta inesperada de %s: %v", rota, err)
 		}
 	}
-	return resp.StatusCode, nil
+	return status, nil
+}
+
+// ponteChamarBruto: o POST sem interpretar a resposta. Devolve o status e o
+// corpo mesmo quando não é 200; err só para falha de rede ou falta de par.
+func ponteChamarBruto(rota string, corpo interface{}) (int, []byte, error) {
+	ponte.mu.Lock()
+	token := ponte.cfg.Token
+	base := ponte.cfg.URL
+	ponte.mu.Unlock()
+	if token == "" {
+		return 0, nil, fmt.Errorf("Mac não pareado com o app")
+	}
+	base = ponteBase(base)
+	b, err := json.Marshal(corpo)
+	if err != nil {
+		return 0, nil, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), ponteTimeoutHTTP)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+rota, bytes.NewReader(b))
+	if err != nil {
+		return 0, nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := ponteFazer(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	dados, _ := io.ReadAll(io.LimitReader(resp.Body, 2<<20))
+	return resp.StatusCode, dados, nil
 }
 
 // ---------------------------------------------------------------- "sim N"

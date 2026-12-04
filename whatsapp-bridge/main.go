@@ -489,6 +489,8 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	if mediaPath == "" {
 		gravarEnviada(client, recipientJID, resp.ID, message, resp.Timestamp)
 	}
+	// O que a ponte manda com "#bea" no texto nunca vira marca (beatitude_marcas.go).
+	marcaAnotarEnvioDaPonte(resp.ID, message, resp.Timestamp)
 
 	return true, fmt.Sprintf("Message sent to %s", recipient)
 }
@@ -989,6 +991,7 @@ func main() {
 			handleMessage(client, messageStore, v, logger)
 			if beatitudeDisponivel() {
 				beatitudeOnMessage(v) // modulo Beatitude (beatitude.go); sai cedo se desligado
+				beatitudeOnMarca(v)   // "#bea" em outra conversa (beatitude_marcas.go)
 			}
 			if !v.Info.IsFromMe {
 				panelNoteReceived()
@@ -1002,6 +1005,9 @@ func main() {
 			logger.Infof("Connected to WhatsApp")
 			waVersaoConectou() // limpa um 405 em aberto (versao_whatsapp.go)
 			lidBackfillOnce.Do(func() { go backfillLIDChatNames(client, messageStore, logger) })
+			if beatitudeDisponivel() {
+				marcasAoConectar() // avisa marcas #bea de hoje sem tratar; não processa (beatitude_marcas.go)
+			}
 
 		case *events.ClientOutdated:
 			// 405: o WhatsApp aposentou a revisão em uso. A whatsmeow não

@@ -228,11 +228,88 @@ type beatitudeRascunho struct {
 const beatitudeHorizonteAgenda = 7 * 24 * time.Hour
 
 // Horario citado no pedido: "8:30", "8;30", "8h", "8h30", "8 horas", "23.59",
-// "meio-dia", "meia-noite". Erra para o lado seguro: na duvida pede "agora".
+// "meio-dia", "meia-noite".
 var beatitudeHorarioRe = regexp.MustCompile(`(?i)(?:^|[^\d])(?:[01]?\d|2[0-3])\s*(?:[:;.h]\s*[0-5]\d(?:[^\d]|$)|h(?:[^a-z\d]|$)|horas?\b)|\bmei[oa][\s-]*(?:dia|noite)\b`)
 
+// Quando enviar sem relógio (04-12): "amanhã cedo", "amanhã", "hoje à noite",
+// "de manhã cedo".
+var beatitudeQuandoRelativoRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(amanh[aã](?:\s+(?:cedo|de\s+manh[aã]|[àa]\s+tarde|[àa]\s+noite|de\s+noite))?|hoje\s+(?:[àa]\s+tarde|[àa]\s+noite|de\s+noite|mais\s+tarde)|de\s+manh[aã]\s+cedo|mais\s+tarde|cedinho)(?:[^\p{L}]|$)`)
+
+// Verbo de envio: o horário perto dele diz QUANDO a mensagem sai.
+var beatitudeVerboEnvioRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(mand\p{L}*|envi\p{L}*|respond\p{L}*|dispar\p{L}*|escrev\p{L}*|program\p{L}*)(?:[^\p{L}]|$)`)
+
+// Assunto com hora: o horário logo depois dele é CONTEÚDO da mensagem
+// ("reserva às 13h30", "mesa para as 20h", "a reunião das 15h").
+var beatitudeAssuntoComHoraRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(reserv\p{L}*|mesa|consulta|reuni[aã]o|jantar|almo[cç]o|caf[eé]|encontro|voo|evento|aula|treino|festa|sess[aã]o|hor[aá]rio|chegada|visita|exame|corte|marcad\p{L}*|marc(?:a|ar|ou)|agend\p{L}*)(?:[^\p{L}]|$)`)
+
+// Fim de oração: ponto seguido de espaço (não o de "23.59"), !, ? e quebra
+// de linha. Ponto e vírgula não: "8;30" é hora.
+var beatitudeOracaoRe = regexp.MustCompile(`\.(?:\s|$)|[!?\n]+`)
+var beatitudeTokenRe = regexp.MustCompile(`[\p{L}\d]+`)
+
+// beatitudePedidoTemHorario: o pedido diz QUANDO ENVIAR ("manda às 9h",
+// "amanhã cedo responde o Pedro"). Horário que é conteúdo ("reserva para 4 às
+// 13h30", "responde que 13h30 está ótimo") não conta (04-12): antes, qualquer
+// hora no pedido travava o rascunho com "você citou um horário".
+// Na mesma oração, o horário conta se um verbo de envio está a até 4 palavras
+// dele, sem "que" no meio, e mais perto que um assunto com hora antes dele.
 func beatitudePedidoTemHorario(pedido string) bool {
-	return beatitudeHorarioRe.MatchString(pedido)
+	for _, oracao := range beatitudeOracaoRe.Split(pedido, -1) {
+		horas := append(beatitudeHorarioRe.FindAllStringIndex(oracao, -1), beatitudeQuandoRelativoRe.FindAllStringIndex(oracao, -1)...)
+		if len(horas) == 0 {
+			continue
+		}
+		verbos := beatitudeVerboEnvioRe.FindAllStringIndex(oracao, -1)
+		assuntos := beatitudeAssuntoComHoraRe.FindAllStringIndex(oracao, -1)
+		for _, h := range horas {
+			dv := -1
+			for _, v := range verbos {
+				entre := beatitudeTrechoEntre(oracao, v, h)
+				if beatitudeTemPalavra(entre, "que") {
+					continue
+				}
+				if d := len(beatitudeTokenRe.FindAllString(entre, -1)); d <= 4 && (dv < 0 || d < dv) {
+					dv = d
+				}
+			}
+			if dv < 0 {
+				continue
+			}
+			da := -1
+			for _, a := range assuntos {
+				if a[1] > h[0]+1 { // só o assunto que vem antes do horário
+					continue
+				}
+				if d := len(beatitudeTokenRe.FindAllString(oracao[a[1]:h[0]], -1)); da < 0 || d < da {
+					da = d
+				}
+			}
+			if da < 0 || dv < da {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// beatitudeTrechoEntre: o texto entre dois trechos da mesma oração.
+func beatitudeTrechoEntre(s string, a, b []int) string {
+	if a[0] > b[0] {
+		a, b = b, a
+	}
+	if a[1] >= b[0] {
+		return ""
+	}
+	return s[a[1]:b[0]]
+}
+
+func beatitudeTemPalavra(s, palavra string) bool {
+	for _, p := range beatitudeTokenRe.FindAllString(strings.ToLower(s), -1) {
+		if p == palavra {
+			return true
+		}
+	}
+	return false
 }
 
 // beatitudeLerHorario le "enviar_em" no fuso do painel (America/Sao_Paulo).
@@ -305,8 +382,10 @@ func beatitudeSepararRascunhos(resposta, grupo, pedido string, anexos ...beatitu
 var (
 	// o mordomo imita o historico do grupo e comeca a resposta com a marca
 	beatitudeMarcaNoInicioRe = regexp.MustCompile(`^(?:\s*◆\s*Beatitude\s*:?\s*)+`)
-	// resposta que fala de um rascunho sem trazer o bloco: nada foi montado
-	beatitudePrometeRascunhoRe = regexp.MustCompile(`(?i)\brascunho\b|aprovar o envio|\bprogramei\b|ficou programad|deixei programad`)
+	// resposta que ANUNCIA um rascunho numerado sem trazer o bloco: nada foi
+	// montado (04-12: antes bastava a palavra "rascunho", e uma resposta que
+	// só falava de rascunhos antigos ou de um rascunho no Gmail levava o aviso)
+	beatitudePrometeRascunhoRe = regexp.MustCompile(`(?i)\b(?:rascunhos?|mensagens?)\s*(?:n[º°o]\.?\s*)?\*?\d+\b|\*\d+\s*·|\b(?:programei|deixei programad\p{L}*|ficou programad\p{L}*)\s+(?:a\s+)?(?:mensagem\s+)?\*?\d+\b`)
 	beatitudeFalaDeAcaoRe      = regexp.MustCompile(`(?i)\bação \*?\d|\bsim \*?\d`)
 )
 

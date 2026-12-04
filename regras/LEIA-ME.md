@@ -28,7 +28,7 @@ nova é ignorado, e valem os textos compilados.
   `beatitudeRodarClaude`): identidade, tom, formatacao, so_le, rascunhos,
   horario, agendadas, anexo, voz, sem_instrucoes, responder, terceiros, fazer_direto,
   o_que_alcanco, aprender, caderno, chrome_nunca, navegador,
-  navegador_leitura, viagem, restaurante, audio, economia, perfil,
+  navegador_escolha, navegador_leitura, viagem, restaurante, audio, economia, perfil,
   ignorar_grupo, pendentes, temas, evento, bastao, negada, midia (e marca,
   só nos pedidos da marca #bea). A hora atual
   (`agora`) não se troca.

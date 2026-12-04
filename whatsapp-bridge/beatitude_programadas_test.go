@@ -88,9 +88,9 @@ func TestRascunhoDescartadoAvisa(t *testing.T) {
 	if v != "" || !strings.Contains(c, "+55 11 94942-0441") || !strings.Contains(c, "nada foi preparado") {
 		t.Fatalf("destino que não existe vira aviso, não silêncio: %q / %q", v, c)
 	}
-	// resposta que fala de rascunho sem trazer o bloco
-	info := beatitudeTratarRascunhos("◆ Beatitude\n\n◆ Beatitude\nRascunho para o Fagotti, com envio amanhã às 8h.", "1203@g.us", "amanhã 8h manda")
-	if info.Visivel != "Rascunho para o Fagotti, com envio amanhã às 8h." || !strings.Contains(info.Cartao, "nada foi preparado") {
+	// resposta que anuncia um rascunho NUMERADO sem trazer o bloco (04-12)
+	info := beatitudeTratarRascunhos("◆ Beatitude\n\n◆ Beatitude\nRascunho *1* para o Fagotti, com envio amanhã às 8h.", "1203@g.us", "amanhã 8h manda")
+	if info.Visivel != "Rascunho *1* para o Fagotti, com envio amanhã às 8h." || !strings.Contains(info.Cartao, "nada foi preparado") {
 		t.Fatalf("sem bloco: %q / %q", info.Visivel, info.Cartao)
 	}
 	// conversa comum e ação do app não ganham aviso

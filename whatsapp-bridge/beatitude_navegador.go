@@ -20,6 +20,13 @@ package main
 // pessoais, carrinho ou formulario alem da busca. Compra, reserva, cadastro:
 // continuam em dois tempos.
 //
+// Pedido explicito (04-12): se o pedido dela ja manda reservar, marcar ou
+// agendar e o mordomo propoe a tarefa no site, o proprio pedido vale como o
+// "abre" — a tarefa entra na fila na hora. Correcao de uma tarefa que ela ja
+// aprovou (dado que faltava, outro navegador) volta com "corrige": true e
+// tambem roda sem novo "abre". As paradas (cartao, senha, codigo, termos)
+// nao mudam: sao do passo com o Chrome.
+//
 // Ultima milha por PIX (28-10): numa compra ja aprovada, o Chrome vai ate o
 // pagamento, escolhe PIX e devolve o codigo copia-e-cola num bloco
 // <pix>...</pix>; a ponte manda o codigo como mensagem propria, sem mais
@@ -89,46 +96,93 @@ func initBeatitudeNavegador() {
 	);`)
 	// 28-10: tarefas so de leitura rodam sem "abre"
 	_, _ = panel.store.db.Exec(`ALTER TABLE beatitude_navegador ADD COLUMN leitura INTEGER DEFAULT 0`)
+	// 04-12: aprovada pelo proprio pedido (ou correcao de uma aprovada)
+	_, _ = panel.store.db.Exec(`ALTER TABLE beatitude_navegador ADD COLUMN automatica INTEGER DEFAULT 0`)
+}
+
+// Pedido que manda reservar, marcar ou agendar. Negado ("não reserva
+// ainda", "nunca marque") nao conta.
+var (
+	beatitudeNavPedidoExplicitoRe = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(reserv\p{L}*|marc(?:a|ar|ue|as|amos)|marquem?|agend(?:a|ar|e|as|amos))(?:[^\p{L}]|$)`)
+	beatitudeNavPedidoNegadoRe    = regexp.MustCompile(`(?i)(?:^|[^\p{L}])(n[aã]o|nunca|sem)\s+(?:\p{L}+\s+){0,2}(reserv|marc|marqu|agend)`)
+)
+
+// beatitudeNavPedidoExplicito: o texto dela pede, ele mesmo, a reserva ou o
+// agendamento (não só uma consulta de preço ou horário).
+func beatitudeNavPedidoExplicito(pedido string) bool {
+	return beatitudeNavPedidoExplicitoRe.MatchString(pedido) && !beatitudeNavPedidoNegadoRe.MatchString(pedido)
+}
+
+// beatitudeNavAprovadaRecente: houve tarefa de navegador (não de leitura)
+// aprovada nas últimas beatitudeNavJanela? É o que uma correção refaz.
+func beatitudeNavAprovadaRecente() bool {
+	if panel.store == nil {
+		return false
+	}
+	var id int64
+	_ = panel.store.db.QueryRow(`SELECT id FROM beatitude_navegador
+		WHERE iniciado_em IS NOT NULL AND COALESCE(leitura,0) = 0 AND iniciado_em >= ? ORDER BY id DESC LIMIT 1`,
+		time.Now().Add(-beatitudeNavJanela)).Scan(&id)
+	return id > 0
 }
 
 // beatitudeSepararNavegador tira a proposta da resposta e devolve o texto
-// visivel e a mensagem (escrita pela ponte) pedindo autorizacao — ou, numa
-// tarefa de leitura, avisando que ja comecou (a tarefa entra na fila e roda
-// assim que o pedido atual terminar).
-func beatitudeSepararNavegador(resposta string) (string, string) {
+// visivel, a mensagem (escrita pela ponte) e se a tarefa espera o "abre".
+// Roda sem "abre", entrando na fila para depois do pedido atual: a tarefa de
+// leitura; a que o proprio pedido manda fazer (reservar, marcar, agendar),
+// quando podeSozinho; e a correcao de uma tarefa ja aprovada.
+func beatitudeSepararNavegador(resposta, pedido string, podeSozinho bool) (string, string, bool) {
 	m := beatitudeNavBlocoRe.FindStringSubmatch(resposta)
 	visivel := strings.TrimSpace(beatitudeNavBlocoRe.ReplaceAllString(resposta, ""))
 	if m == nil || panel.store == nil {
-		return visivel, ""
+		return visivel, "", false
 	}
 	var p struct {
 		Tarefa  string `json:"tarefa"`
 		Leitura bool   `json:"leitura"`
+		Corrige bool   `json:"corrige"`
 	}
 	if json.Unmarshal([]byte(m[1]), &p) != nil || strings.TrimSpace(p.Tarefa) == "" {
-		return visivel, ""
+		return visivel, "", false
 	}
 	tarefa := beatitudeCurto(p.Tarefa, 1500)
-	leitura := 0
+	explicito := podeSozinho && !p.Leitura && beatitudeNavPedidoExplicito(pedido)
+	correcao := podeSozinho && !p.Leitura && p.Corrige && beatitudeNavAprovadaRecente()
+	leitura, automatica := 0, 0
 	if p.Leitura {
 		leitura = 1
 	}
-	res, err := panel.store.db.Exec(`INSERT INTO beatitude_navegador (tarefa, criado_em, leitura) VALUES (?, ?, ?)`, tarefa, time.Now(), leitura)
-	if err != nil {
-		return visivel, ""
+	if explicito || correcao {
+		automatica = 1
 	}
-	if p.Leitura {
+	res, err := panel.store.db.Exec(`INSERT INTO beatitude_navegador (tarefa, criado_em, leitura, automatica) VALUES (?, ?, ?, ?)`, tarefa, time.Now(), leitura, automatica)
+	if err != nil {
+		return visivel, "", false
+	}
+	if p.Leitura || automatica == 1 {
 		id, _ := res.LastInsertId()
 		beatitude.mu.Lock()
 		beatitude.fila = append(beatitude.fila, beatitudePedido{ID: "nav-" + strconv.FormatInt(id, 10), Hora: time.Now(), Navegador: id})
 		beatitude.mu.Unlock()
+	}
+	switch {
+	case p.Leitura:
 		return visivel, "Vou olhar isto no Chrome deste " + maquina() + ":\n\n" + tarefa +
-			"\n\nSó consulta, nada é preenchido nem comprado. Leva alguns minutos; trago aqui o que achar."
+			"\n\nSó consulta, nada é preenchido nem comprado. Leva alguns minutos; trago aqui o que achar.", false
+	case correcao:
+		return visivel, "Refaço a tarefa que você aprovou, com a correção, no Chrome deste " + maquina() + ":\n\n" + tarefa +
+			"\n\n" + beatitudeNavParadaTexto, false
+	case explicito:
+		return visivel, "Você pediu, então vou fazer isto no Chrome deste " + maquina() + ":\n\n" + tarefa +
+			"\n\n" + beatitudeNavParadaTexto, false
 	}
 	return visivel, "Posso abrir o Chrome deste " + maquina() + " e fazer isto:\n\n" + tarefa +
-		"\n\nEu paro antes de pagar, assinar, aceitar termos, digitar senha ou enviar algo definitivo; essa parte fica com você. " +
-		"O Chrome precisa estar aberto no " + maquina() + ", com a extensão do Claude. Responda *abre* para eu começar."
+		"\n\n" + beatitudeNavParadaTexto + " " +
+		"O Chrome precisa estar aberto no " + maquina() + ", com a extensão do Claude. Responda *abre* para eu começar.", true
 }
+
+// beatitudeNavParadaTexto: onde o Chrome para, dito a ela antes de começar.
+const beatitudeNavParadaTexto = "Eu paro antes de pagar, assinar, aceitar termos, digitar senha ou enviar algo definitivo; essa parte fica com você."
 
 func beatitudeNavPendente() (int64, string) {
 	if panel.store == nil {
@@ -137,7 +191,7 @@ func beatitudeNavPendente() (int64, string) {
 	var id int64
 	var tarefa string
 	_ = panel.store.db.QueryRow(`SELECT id, tarefa FROM beatitude_navegador
-		WHERE iniciado_em IS NULL AND COALESCE(leitura,0) = 0 AND criado_em >= ? ORDER BY id DESC LIMIT 1`,
+		WHERE iniciado_em IS NULL AND COALESCE(leitura,0) = 0 AND COALESCE(automatica,0) = 0 AND criado_em >= ? ORDER BY id DESC LIMIT 1`,
 		time.Now().Add(-beatitudeNavJanela)).Scan(&id, &tarefa)
 	return id, tarefa
 }
@@ -157,13 +211,13 @@ func beatitudeEhAprovacaoNavegador(texto string) bool {
 
 func beatitudeExecutarNavegador(id int64) {
 	var tarefa string
-	var leitura int
-	if err := panel.store.db.QueryRow(`SELECT tarefa, COALESCE(leitura,0) FROM beatitude_navegador WHERE id = ? AND iniciado_em IS NULL`, id).Scan(&tarefa, &leitura); err != nil {
+	var leitura, automatica int
+	if err := panel.store.db.QueryRow(`SELECT tarefa, COALESCE(leitura,0), COALESCE(automatica,0) FROM beatitude_navegador WHERE id = ? AND iniciado_em IS NULL`, id).Scan(&tarefa, &leitura, &automatica); err != nil {
 		beatitudeSend(beatitudeMarca + ": essa tarefa já foi feita ou expirou. Peça de novo.")
 		return
 	}
 	repetir := "Responda *abre* de novo"
-	if leitura == 1 {
+	if leitura == 1 || automatica == 1 {
 		repetir = "Peça de novo"
 	}
 	if aviso, ocupado := beatitudeChromeOcupado(repetir); ocupado {
@@ -283,9 +337,11 @@ func beatitudeNavRodar(claude string, id int64, tarefa, prompt, sistema string, 
 // navegadores conectados marca qual e desta maquina; o sistema so desempata
 // quando a marca nao vem e ha um unico candidato.
 func beatitudeRegraChrome() string {
-	return "Use SÓ o Chrome deste " + maquina() + ". Antes de abrir qualquer página, liste os navegadores conectados à conta (list_connected_browsers) e selecione, sem perguntar, o que vier marcado como deste computador (onThisComputer: true ou isLocal: true). " +
+	return "Use SÓ o Chrome deste " + maquina() + ". Antes de abrir qualquer página, chame ler_perfil do Beatitude. " +
+		"Se ele trouxer navegador.chrome_id, liste os navegadores conectados à conta (list_connected_browsers), selecione o desse id e use só ele, sem perguntar; se esse id não estiver na lista, pare e avise que o Chrome escolhido não está conectado (o Chrome desse " + maquina() + " fechado ou sem a extensão). " +
+		"Sem navegador.chrome_id: liste os navegadores conectados e selecione, sem perguntar, o que vier marcado como deste computador (onThisComputer: true ou isLocal: true). " +
 		"Nunca use o navegador de outro computador, mesmo que tenha o mesmo sistema. " +
-		"Se a lista não trouxer essa marca, use o navegador que roda em " + sistemaDoNavegador() + " só se houver exatamente um; havendo mais de um, ou nenhum, pare e avise que não achou o Chrome deste " + maquina() + "."
+		"Se a lista não trouxer essa marca, use o navegador que roda em " + sistemaDoNavegador() + " só se houver exatamente um; havendo mais de um, pare e pergunte qual é o deste " + maquina() + ": liste-os numerados, com o nome e o id de cada um (a escolha dela fica gravada no Beatitude). Nenhum: pare e avise que não achou o Chrome deste " + maquina() + "."
 }
 
 // beatitudeSepararPix tira o bloco <pix> da resposta do navegador. Devolve o

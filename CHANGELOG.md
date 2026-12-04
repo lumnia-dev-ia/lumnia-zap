@@ -1,5 +1,28 @@
 # Mudanças
 
+## 1.1.7 — dezembro de 2026
+
+**Navegador**
+- Pedido explícito de reservar, marcar ou agendar num site vale como o
+  *abre*: a tarefa começa na hora. Correção de uma tarefa já aprovada (o dado
+  que faltava, outro navegador) é refeita sem pedir *abre* de novo. As paradas
+  antes de cartão, pagamento, senha, código e termos não mudam.
+- Chrome escolhido: se o perfil do Beatitude (ler_perfil) traz
+  navegador.chrome_id, o passo do Chrome usa esse e não para por haver mais de
+  um Chrome na conta. Sem ele, pergunta qual é, e o mordomo grava a escolha
+  com gravar_navegador.
+
+**Avisos do cartão**
+- "Você citou um horário…" só quando o pedido diz quando enviar ("manda às
+  9h", "amanhã cedo"). Horário que é conteúdo ("reserva às 13h30") não trava.
+- "O texto da mensagem não veio…" só quando o mordomo anuncia um rascunho
+  numerado e o bloco não vem.
+
+**Ferramentas do Beatitude**
+- gravar_navegador, buscar_lugar e registrar_reserva liberadas para o mordomo,
+  o navegador e o executor (o servidor do Beatitude já vai inteiro; um teste
+  passa a garantir as três).
+
 ## 1.1.6 — dezembro de 2026
 
 **Marca #bea em qualquer conversa**

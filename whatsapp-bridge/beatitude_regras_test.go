@@ -128,7 +128,7 @@ func TestRegrasChavesEstaveis(t *testing.T) {
 	}
 	for _, k := range []string{"identidade", "tom", "formatacao", "so_le", "rascunhos", "horario", "anexo", "voz",
 		"sem_instrucoes", "responder", "terceiros", "fazer_direto", "o_que_alcanco", "aprender", "caderno",
-		"chrome_nunca", "navegador", "navegador_leitura", "viagem", "restaurante", "audio", "economia", "perfil",
+		"chrome_nunca", "navegador", "navegador_escolha", "navegador_leitura", "viagem", "restaurante", "audio", "economia", "perfil",
 		"ignorar_grupo", "pendentes", "temas", "bastao", "negada", "midia", "agora"} {
 		if !strings.Contains(string(fonte), `{"`+k+`", `) {
 			t.Errorf("regra %q sumiu do prompt do mordomo", k)

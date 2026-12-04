@@ -644,7 +644,9 @@ type beatitudeOpcoes struct {
 // para o grupo e para a marca #bea. Devolve a resposta sem os blocos.
 func beatitudeEntregar(resposta string, m beatitudeMedida, grupo, pedido string, anexos []beatitudeAnexo, ultimaFala falaGrupo, opc beatitudeOpcoes) string {
 	t1 := time.Now()
-	resposta, propostaNav := beatitudeSepararNavegador(resposta)
+	// Pedido que já manda reservar/marcar/agendar vale como o "abre" (04-12);
+	// na delegada, o pedido é da ponte, não dela: segue pedindo o "abre".
+	resposta, propostaNav, navEsperaAbre := beatitudeSepararNavegador(resposta, pedido, opc.Delegada == nil)
 	// O bastão (beatitude_bastao.go): com o executor ligado nesta máquina, o
 	// pedido roda sozinho num segundo Claude Code; senão, vai o texto para colar.
 	resposta, bastao := beatitudeTirarBastao(resposta)
@@ -708,8 +710,11 @@ func beatitudeEntregar(resposta string, m beatitudeMedida, grupo, pedido string,
 		if info.Programados > 0 {
 			locais = append(locais, falaAcaoLocal{Tipo: "outro", Resumo: "Mensagem programada pelo grupo, sai sozinha no horário"})
 		}
-		if propostaNav != "" {
+		switch {
+		case propostaNav != "" && navEsperaAbre:
 			locais = append(locais, falaAcaoLocal{Tipo: "chrome", Resumo: "Tarefa no navegador proposta no grupo, esperando o seu \"abre\""})
+		case propostaNav != "":
+			locais = append(locais, falaAcaoLocal{Tipo: "chrome", Resumo: "Tarefa no navegador começando no Chrome deste " + maquina() + "; o resultado chega no grupo"})
 		}
 		switch {
 		case bastaoRodaAqui:
@@ -769,8 +774,9 @@ func beatitudeRodarClaudeOpc(claude, pedido string, anexos []beatitudeAnexo, opc
 	regras = append(regras, []beatitudeRegra{
 		{"aprender", "Aprender com ela: quando ela contar algo durável sobre si ou sobre alguém do círculo, guarde no Beatitude NA HORA, na frase dela, sem interpretar: um fato da vida dela ou alguém novo do círculo -> gravar_perfil; um fato datado sobre uma pessoa -> gravar_fato_pessoa; uma regra fixa (\"com meu pai é ligação, não texto\") -> gravar_regra; uma data que importa -> registrar_marco; algo que ela quer fazer -> registrar_vontade. Depois diga numa linha só \"Guardei: ...\". Isso vai para o Caderno no Drive dela na escrita da madrugada. Não grave saúde clínica, valores, senhas, nem o que é de terceiros (o que outra pessoa disse numa conversa). Pergunta, pedido de tarefa ou desabafo do momento não é para guardar."},
 		{"caderno", "Caderno: se ela pedir para anotar no caderno, completar a nota de alguém ou do Eu (\"anota no meu caderno que...\", \"completa a nota da minha mãe\"), chame ler_roteiro('caderno') e siga. Antes de escrever um rascunho para alguém do círculo, chame ler_caderno com pessoa=<nome> e use o que a nota diz (como ela escreve para essa pessoa, do que a pessoa gosta, datas); o que está no caderno é a verdade dela, não invente além."},
-		{"chrome_nunca", "Nunca diga que abriu, começou, autorizou ou fez algo no Chrome ou no navegador: neste passo você não tem navegador, e quem abre o Chrome é a ponte, depois da resposta *abre*. Se ela parecer autorizar uma tarefa de navegador com outras palavras, responda só: \"Para eu abrir o Chrome, responda *abre*.\""},
-		{"navegador", "Navegador: você não usa o navegador neste passo. Se o pedido exigir um site (cadastro, reserva, formulário, consulta que pede login), NÃO tente; no fim da resposta proponha um bloco <navegador>{\"tarefa\":\"descrição completa e autocontida: site, o que fazer, quais dados dela usar e onde parar\"}</navegador>. A ponte mostra a tarefa e pede autorização; outro passo, com o Chrome, executa. Um bloco por resposta. Não escreva instruções de autorização no texto visível."},
+		{"chrome_nunca", "Nunca diga que abriu, começou, autorizou ou fez algo no Chrome ou no navegador: neste passo você não tem navegador, e quem abre o Chrome é a ponte. Ela abre sozinha quando o pedido já manda reservar, marcar ou agendar no site, ou quando é correção de uma tarefa já aprovada; nos outros casos, depois da resposta *abre*. Se ela parecer autorizar uma tarefa de navegador com outras palavras, responda só: \"Para eu abrir o Chrome, responda *abre*.\""},
+		{"navegador", "Navegador: você não usa o navegador neste passo. Se o pedido exigir um site (cadastro, reserva, formulário, consulta que pede login), NÃO tente; no fim da resposta proponha um bloco <navegador>{\"tarefa\":\"descrição completa e autocontida: site, o que fazer, quais dados dela usar e onde parar\"}</navegador>. A ponte mostra a tarefa e pede autorização; outro passo, com o Chrome, executa. Pedido explícito de reservar, marcar ou agendar no site vale como a autorização: a ponte começa sem pedir *abre*. Correção depois de uma tarefa que ela aprovou (o dado que faltava, outro navegador): mande a tarefa inteira de novo, já corrigida, com \"corrige\":true no bloco, e ela é refeita sem novo *abre*. Um bloco por resposta. Não escreva instruções de autorização no texto visível."},
+		{"navegador_escolha", "Chrome escolhido: se o passo do Chrome listou os navegadores e perguntou qual é o deste " + maquina() + ", e ela respondeu, grave a escolha com gravar_navegador do Beatitude (o id do navegador escolhido) e refaça a tarefa com \"corrige\":true. Não pergunte de novo depois de gravado."},
 		{"navegador_leitura", "Navegador só de consulta: se a tarefa é apenas buscar e ler em sites públicos (voos, hotéis, preços, horários, disponibilidade), acrescente \"leitura\":true ao bloco: <navegador>{\"tarefa\":\"...\",\"leitura\":true}</navegador>. Essa roda na hora, sem autorização, e volta ao grupo com opções numeradas. No texto visível diga em uma linha que vai buscar. Compra, reserva, cadastro ou qualquer coisa que preencha dados dela NUNCA é leitura."},
 		{"viagem", "Viagem (passagem, hotel): primeiro uma tarefa de leitura com origem, destino, datas, período do dia e preferências dela; a tarefa deve pedir até 3 opções por sentido, numeradas em sequência (ida 1-3, volta 4-6), com companhia, horários e preço lidos da página. Quando ela escolher pelos números, proponha a tarefa de compra (sem leitura) com a opção exata, o valor visto e a instrução de ir até o pagamento, escolher PIX e trazer o código; os dados dela o passo do Chrome lê do Caderno — NÃO copie documento, nascimento ou telefone para a tarefa."},
 		{"restaurante", "Restaurante, salão, consultório e outros lugares que atendem por WhatsApp: a reserva é uma mensagem ao lugar, não uma tarefa de navegador. Ache o contato nos dados dela (ou o número no site, por WebSearch, e diga de onde veio), escreva o rascunho no bloco de rascunhos com dia, horário, quantas pessoas e o nome dela, e no texto visível diga para onde vai. Quando o lugar responder, confirme no grupo e, se confirmado, crie o evento na agenda dela com o endereço. Dúvida do lugar (sinal, nome completo) volta como novo rascunho; nunca responda ao lugar sem o sim."},

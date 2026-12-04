@@ -22,6 +22,15 @@
   ele monta o evento e a ponte o cria pela rota do app. Com convidados, o
   convite espera o *sim* com o número que o app devolver; o mordomo não
   escreve número de sim.
+- O convite sai pela agenda da pessoa: Google para quem usa Google, Outlook
+  para quem usa Microsoft. Sem agenda Google ou Microsoft conectada no
+  Beatitude, o grupo diz como conectar.
+- Sem resposta do app (rede, tempo esgotado), a ponte tenta de novo uma vez,
+  3 s depois, com o mesmo evento. Se não vier confirmação, o grupo pede para
+  conferir na agenda antes de pedir de novo, em vez de dizer que nada foi
+  criado.
+- Erro do app aparece com a frase do app, nunca com o código. Evento criado
+  sempre aparece com título e hora, e o link.
 - Agenda do app não conectada: o evento vai para a agenda do iPhone, se
   estiver ligada, e o grupo é avisado. Ajustar um evento que já existe segue
   pelo conector.

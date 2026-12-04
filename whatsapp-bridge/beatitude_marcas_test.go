@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,6 +43,14 @@ func (a *marcaAmbiente) sends() []string {
 	return append([]string(nil), a.grupo...)
 }
 
+// responder troca a resposta do servidor falso com segurança (handlers de
+// chamadas que estouraram o tempo ainda podem estar rodando).
+func (a *marcaAmbiente) responder(f func(ev beatitudeEvento) (int, string)) {
+	a.mu.Lock()
+	a.resposta = f
+	a.mu.Unlock()
+}
+
 func (a *marcaAmbiente) corpos() []string {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -62,7 +71,7 @@ func novoMarcaAmbiente(t *testing.T) *marcaAmbiente {
 	}
 	a := &marcaAmbiente{}
 	a.resposta = func(ev beatitudeEvento) (int, string) {
-		return 200, `{"degrau":1,"canal":"agenda_propria","link":"https://calendar.google.com/e/1","frase":"Pronto, está na sua agenda."}`
+		return 200, `{"degrau":1,"canal":"agenda_propria","link":"https://calendar.google.com/e/1","frase":"Evento criado no Google Agenda."}`
 	}
 	a.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
@@ -79,8 +88,9 @@ func novoMarcaAmbiente(t *testing.T) *marcaAmbiente {
 			_ = json.Unmarshal(b, &ev)
 			a.mu.Lock()
 			a.eventos = append(a.eventos, ev)
+			resp := a.resposta
 			a.mu.Unlock()
-			st, corpo := a.resposta(ev)
+			st, corpo := resp(ev)
 			w.WriteHeader(st)
 			_, _ = w.Write([]byte(corpo))
 		default:
@@ -406,11 +416,15 @@ func TestCriarEventoRespostasDoServidor(t *testing.T) {
 		{"403 bloqueada", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
 			403, `{"erro":"bloqueada"}`, []string{beatitudeEventoBloqueado}, nil, false},
 		{"400", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
-			400, `{"erro":"inicio invalido"}`, []string{"inicio invalido", "Nada foi criado"}, []string{"Pronto"}, false},
+			400, `{"erro":"inicio_invalido"}`, []string{"o Beatitude recusou (código 400)", "Nada foi criado"}, []string{"Pronto", "inicio_invalido"}, false},
+		{"400 com frase", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
+			400, `{"erro":"corpo_invalido","frase":"Faltou o horário do evento."}`, []string{"Faltou o horário do evento", "Nada foi criado"}, []string{"corpo_invalido", "veio incompleto"}, false},
+		{"400 sem frase, código conhecido", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
+			400, `{"erro":"corpo_invalido"}`, []string{"o evento veio incompleto"}, []string{"corpo_invalido"}, false},
 		{"422 sem fallback", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
-			422, `{"erro":"convidado invalido"}`, []string{"convidado invalido", "Nada foi criado"}, nil, false},
+			422, `{"erro":"sem_contato"}`, []string{"a pessoa não tem e-mail em Pessoas", "Nada foi criado"}, []string{"sem_contato"}, false},
 		{"502", beatitudeEvento{Titulo: "X", Inicio: "2026-12-05T20:00"},
-			502, `{"erro":"google fora"}`, []string{"google fora", "Nada foi criado"}, nil, false},
+			502, `{"erro":"criar_evento_falhou","frase":"A agenda do Google não respondeu."}`, []string{"A agenda do Google não respondeu", "Nada foi criado"}, nil, false},
 	}
 	for _, c := range casos {
 		c := c
@@ -589,5 +603,118 @@ func TestMarcaFluxoInteiroSemEscritaNaOrigem(t *testing.T) {
 	}
 	if e := marcaEstado("MK"); e != marcaEstadoFeita {
 		t.Errorf("estado final %q", e)
+	}
+}
+
+// ---------------------------------------------------------------- ajustes 04-12
+
+func eventoTimeoutCurto(t *testing.T) {
+	t.Helper()
+	antigoT, antigoR := beatitudeEventoTimeout, beatitudeEventoRetentativa
+	beatitudeEventoTimeout, beatitudeEventoRetentativa = 150*time.Millisecond, 10*time.Millisecond
+	t.Cleanup(func() { beatitudeEventoTimeout, beatitudeEventoRetentativa = antigoT, antigoR })
+}
+
+func TestCriarEventoTimeoutNaPrimeiraEOKNaSegunda(t *testing.T) {
+	a := novoMarcaAmbiente(t)
+	eventoTimeoutCurto(t)
+	var chamadas int32
+	a.responder(func(beatitudeEvento) (int, string) {
+		if atomic.AddInt32(&chamadas, 1) == 1 {
+			time.Sleep(400 * time.Millisecond) // a resposta se perde
+		}
+		return 200, `{"degrau":1,"canal":"agenda_propria","link":"https://calendar.google.com/e/5","frase":"Evento criado no Google Agenda."}`
+	})
+	linha, acao := beatitudeCriarEvento(beatitudeEvento{Titulo: "Ligar para a Milena", Inicio: "2026-12-05T09:00"}, "wa-rede")
+	if strings.Contains(linha, "Nada foi criado") || strings.Contains(linha, "confirmação") || strings.Count(linha, "Pronto") != 1 {
+		t.Errorf("linha: %q", linha)
+	}
+	if !strings.Contains(linha, "Ligar para a Milena") || acao.Resumo == "" {
+		t.Errorf("linha sem o evento: %q", linha)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.eventos) != 2 || a.eventos[0].EventoID != "wa-rede" || a.eventos[1].EventoID != "wa-rede" {
+		t.Fatalf("as duas chamadas têm de levar o mesmo evento_id: %+v", a.eventos)
+	}
+	b0, _ := json.Marshal(a.eventos[0])
+	b1, _ := json.Marshal(a.eventos[1])
+	if string(b0) != string(b1) {
+		t.Errorf("corpo mudou entre as tentativas:\n%s\n%s", b0, b1)
+	}
+}
+
+func TestCriarEventoTimeoutNasDuas(t *testing.T) {
+	a := novoMarcaAmbiente(t)
+	eventoTimeoutCurto(t)
+	a.responder(func(beatitudeEvento) (int, string) {
+		time.Sleep(400 * time.Millisecond)
+		return 200, `{"degrau":1}`
+	})
+	linha, acao := beatitudeCriarEvento(beatitudeEvento{Titulo: "Jantar", Inicio: "2026-12-05T20:00"}, "wa-x")
+	quer := `Não tive confirmação do Beatitude para "Jantar". Confira na agenda (ou em Ações, no app) antes de pedir de novo.`
+	if linha != quer || acao.Resumo != "" {
+		t.Errorf("linha %q, queria %q", linha, quer)
+	}
+	a.mu.Lock()
+	n := len(a.eventos)
+	a.mu.Unlock()
+	if n != 2 {
+		t.Errorf("%d tentativas, queria 2", n)
+	}
+	// 5xx sem corpo do app (gateway) também é "sem resposta"
+	a.responder(func(beatitudeEvento) (int, string) { return 504, "Gateway Timeout" })
+	if linha, _ := beatitudeCriarEvento(beatitudeEvento{Titulo: "Jantar", Inicio: "2026-12-05T20:00"}, "wa-y"); linha != quer {
+		t.Errorf("504 sem corpo: %q", linha)
+	}
+}
+
+func TestCriarEvento422SemFraseTraduzCodigo(t *testing.T) {
+	a := novoMarcaAmbiente(t)
+	a.responder(func(beatitudeEvento) (int, string) { return 422, `{"erro":"google_agenda_nao_conectada"}` })
+	linha, _ := beatitudeCriarEvento(beatitudeEvento{Titulo: "Reunião", Inicio: "2026-12-05T14:00", Convidados: []string{"m@x.com"}}, "wa-g")
+	if !strings.Contains(linha, "para convidar alguém, conecte o Google Agenda ou o Outlook em Ajustes do Beatitude") || strings.Contains(linha, "google_agenda_nao_conectada") {
+		t.Errorf("linha: %q", linha)
+	}
+}
+
+func TestCriarEventoDegrau1FraseCurtaTrazTituloEHora(t *testing.T) {
+	novoMarcaAmbiente(t) // servidor falso devolve "Evento criado no Google Agenda."
+	inicio := time.Now().In(panelLoc).AddDate(0, 0, 1)
+	inicio = time.Date(inicio.Year(), inicio.Month(), inicio.Day(), 9, 0, 0, 0, panelLoc)
+	linha, _ := beatitudeCriarEvento(beatitudeEvento{Titulo: "Ligar para a Milena", Inicio: inicio.Format("2006-01-02T15:04")}, "wa-d1")
+	quer := "Pronto: \"Ligar para a Milena\" está na sua agenda, amanhã às 09:00.\nhttps://calendar.google.com/e/1"
+	if linha != quer {
+		t.Errorf("linha %q, queria %q", linha, quer)
+	}
+}
+
+func TestCriarEvento422AgendaNaoConectadaTextoNovo(t *testing.T) {
+	a := novoMarcaAmbiente(t)
+	quer := "para convidar alguém, conecte o Google Agenda ou o Outlook em Ajustes do Beatitude"
+	for _, cod := range []string{"agenda_nao_conectada", "google_agenda_nao_conectada"} {
+		a.responder(func(beatitudeEvento) (int, string) { return 422, `{"erro":"` + cod + `"}` })
+		linha, _ := beatitudeCriarEvento(beatitudeEvento{Titulo: "Reunião", Inicio: "2026-12-05T14:00", Convidados: []string{"m@x.com"}}, "wa-"+cod)
+		if !strings.Contains(linha, quer) || strings.Contains(linha, cod) {
+			t.Errorf("%s: linha %q", cod, linha)
+		}
+	}
+}
+
+func TestCriarEventoDegrau2ComProvedorUsaFraseDoServidor(t *testing.T) {
+	a := novoMarcaAmbiente(t)
+	a.responder(func(beatitudeEvento) (int, string) {
+		return 200, `{"degrau":2,"canal":"convite","acao_id":"a-5","numero":4,"status":"aguardando_sim","provedor":"outlook","frase":"Convite pelo Outlook, com Teams, sexta às 14h. Responda sim 4."}`
+	})
+	linha, acao := beatitudeCriarEvento(beatitudeEvento{Titulo: "Reunião", Inicio: "2026-12-05T14:00", Convidados: []string{"m@x.com"}}, "wa-p")
+	if linha != "Convite pelo Outlook, com Teams, sexta às 14h. Responda sim 4." || acao.Resumo == "" {
+		t.Errorf("linha %q", linha)
+	}
+	a.responder(func(beatitudeEvento) (int, string) {
+		return 200, `{"degrau":2,"canal":"convite","acao_id":"a-6","numero":5,"status":"aguardando_sim","provedor":"google"}`
+	})
+	linha, _ = beatitudeCriarEvento(beatitudeEvento{Titulo: "Reunião", Inicio: "2026-12-05T14:00", Convidados: []string{"m@x.com"}}, "wa-q")
+	if strings.Contains(linha, "Meet") || strings.Contains(linha, "Teams") || !strings.Contains(linha, "sim 5") {
+		t.Errorf("sem frase, a ponte não fala de Meet nem Teams: %q", linha)
 	}
 }

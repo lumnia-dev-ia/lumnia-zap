@@ -280,6 +280,10 @@ func ponteChamar(rota string, corpo interface{}, saida interface{}) (int, error)
 // ponteChamarBruto: o POST sem interpretar a resposta. Devolve o status e o
 // corpo mesmo quando não é 200; err só para falha de rede ou falta de par.
 func ponteChamarBruto(rota string, corpo interface{}) (int, []byte, error) {
+	return ponteChamarBrutoTimeout(rota, corpo, ponteTimeoutHTTP)
+}
+
+func ponteChamarBrutoTimeout(rota string, corpo interface{}, limite time.Duration) (int, []byte, error) {
 	ponte.mu.Lock()
 	token := ponte.cfg.Token
 	base := ponte.cfg.URL
@@ -292,7 +296,7 @@ func ponteChamarBruto(rota string, corpo interface{}) (int, []byte, error) {
 	if err != nil {
 		return 0, nil, err
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), ponteTimeoutHTTP)
+	ctx, cancel := context.WithTimeout(context.Background(), limite)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+rota, bytes.NewReader(b))
 	if err != nil {

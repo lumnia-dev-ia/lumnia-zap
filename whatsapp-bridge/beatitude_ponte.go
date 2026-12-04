@@ -284,6 +284,15 @@ func ponteChamarBruto(rota string, corpo interface{}) (int, []byte, error) {
 }
 
 func ponteChamarBrutoTimeout(rota string, corpo interface{}, limite time.Duration) (int, []byte, error) {
+	return ponteRequisicao(http.MethodPost, rota, corpo, limite)
+}
+
+// ponteGET: GET na rota da ponte, sem corpo (delegadas, 04-12).
+func ponteGET(rota string) (int, []byte, error) {
+	return ponteRequisicao(http.MethodGet, rota, nil, ponteTimeoutHTTP)
+}
+
+func ponteRequisicao(metodo, rota string, corpo interface{}, limite time.Duration) (int, []byte, error) {
 	ponte.mu.Lock()
 	token := ponte.cfg.Token
 	base := ponte.cfg.URL
@@ -292,17 +301,23 @@ func ponteChamarBrutoTimeout(rota string, corpo interface{}, limite time.Duratio
 		return 0, nil, fmt.Errorf("Mac não pareado com o app")
 	}
 	base = ponteBase(base)
-	b, err := json.Marshal(corpo)
-	if err != nil {
-		return 0, nil, err
+	var leitor io.Reader
+	if corpo != nil {
+		b, err := json.Marshal(corpo)
+		if err != nil {
+			return 0, nil, err
+		}
+		leitor = bytes.NewReader(b)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), limite)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(base, "/")+rota, bytes.NewReader(b))
+	req, err := http.NewRequestWithContext(ctx, metodo, strings.TrimRight(base, "/")+rota, leitor)
 	if err != nil {
 		return 0, nil, err
 	}
-	req.Header.Set("Content-Type", "application/json")
+	if corpo != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
 	req.Header.Set("Authorization", "Bearer "+token)
 	resp, err := ponteFazer(req)
 	if err != nil {
@@ -374,7 +389,8 @@ func ponteAprovar(texto string) {
 	}
 	beatitudeSend(beatitudeMarca + ": " + frase)
 	beatitudeRegistrar(time.Now(), "sim "+strconv.Itoa(n), frase, "aprovado", "")
-	ponteAcordar() // executa ja, sem esperar o proximo ciclo
+	ponteAcordar()            // executa ja, sem esperar o proximo ciclo
+	go delegadasSincronizar() // o sim pode ser de uma delegada: o texto aprovado vem nos envios
 }
 
 // ---------------------------------------------------------------- pendentes
@@ -774,8 +790,8 @@ func ponteExecutar() {
 		return
 	}
 	for _, a := range r.Acoes {
-		if a.Canal != "" && a.Canal != "whatsapp" {
-			continue // a ponte so executa WhatsApp
+		if a.Canal != "" && a.Canal != "whatsapp" && a.Canal != "delegada" {
+			continue // a ponte so executa WhatsApp (e a delegada, que e WhatsApp: docs/ponte-delegadas.md do app)
 		}
 		if _, err := ponteChamar("/api/ponte/reivindicar", map[string]interface{}{"acao_id": a.ID}, nil); err != nil {
 			ponteErro(err)

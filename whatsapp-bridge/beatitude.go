@@ -89,11 +89,12 @@ type beatitudePedido struct {
 	Texto     string
 	Hora      time.Time
 	Audio     bool
-	Midia     string    // "imagem" | "pdf" | "outro" (beatitude_midia.go); vazio = texto ou audio
-	Legenda   string    // legenda da midia, quando houver
-	Navegador int64     // tarefa de navegador aprovada (beatitude_navegador.go)
-	Continua  bool      // "continua N": retoma a tarefa pausada em login/CAPTCHA (beatitude_preciso.go)
-	Marca     *marcaBea // #bea escrito em outra conversa (beatitude_marcas.go)
+	Midia     string          // "imagem" | "pdf" | "outro" (beatitude_midia.go); vazio = texto ou audio
+	Legenda   string          // legenda da midia, quando houver
+	Navegador int64           // tarefa de navegador aprovada (beatitude_navegador.go)
+	Continua  bool            // "continua N": retoma a tarefa pausada em login/CAPTCHA (beatitude_preciso.go)
+	Marca     *marcaBea       // #bea escrito em outra conversa (beatitude_marcas.go)
+	Delegada  *delegadaPedido // conversa delegada (beatitude_delegadas.go)
 }
 
 var beatitude struct {
@@ -202,6 +203,7 @@ func initBeatitude() {
 	initBeatitudeBastao()
 	initBeatitudePonte()
 	initBeatitudeMarcas()
+	initBeatitudeDelegadas()
 	iniciarZelador() // Claude e Chrome abertos no Mac (zelador.go)
 	beatitude.mu.Lock()
 	if b, err := os.ReadFile(beatitudeConfigPath); err == nil {
@@ -270,6 +272,16 @@ func beatitudeOnMessage(msg *events.Message) {
 				_ = beatitudeSalvar()
 			}
 			go ponteAprovar(texto)
+			return
+		}
+	}
+	if !especial { // "para N" e "segue N": conversa delegada (beatitude_delegadas.go)
+		if cmd, n, ok := delegadaEhComando(texto); ok && delegadaExiste(n) {
+			if hora.After(beatitude.cfg.UltimoPedido) {
+				beatitude.cfg.UltimoPedido = hora
+				_ = beatitudeSalvar()
+			}
+			go delegadaComando(cmd, n)
 			return
 		}
 	}
@@ -401,9 +413,11 @@ func beatitudeDisparar() {
 
 	// Marcas #bea de outras conversas (beatitude_marcas.go) rodam uma a uma,
 	// fora do lote do grupo: cada uma tem a sua conversa e o seu contato.
-	var doGrupo, marcas []beatitudePedido
+	var doGrupo, marcas, delegadas []beatitudePedido
 	for _, p := range pedidos {
-		if p.Marca != nil {
+		if p.Delegada != nil {
+			delegadas = append(delegadas, p)
+		} else if p.Marca != nil {
 			marcas = append(marcas, p)
 		} else {
 			doGrupo = append(doGrupo, p)
@@ -414,6 +428,9 @@ func beatitudeDisparar() {
 	}
 	for _, p := range marcas {
 		beatitudeExecutarMarca(*p.Marca)
+	}
+	for _, p := range delegadas {
+		beatitudeExecutarDelegada(*p.Delegada)
 	}
 
 	beatitude.mu.Lock()
@@ -620,6 +637,7 @@ type beatitudeOpcoes struct {
 	SemProgramar      bool   // rascunho com horário também espera o sim (marca #bea)
 	SemContextoPronto bool   // não junta outras conversas ao pedido (marca #bea)
 	Marca             *marcaBea
+	Delegada          *delegadaInfo
 }
 
 // beatitudeEntregar: tudo o que a ponte faz com a resposta do mordomo, igual
@@ -770,6 +788,10 @@ func beatitudeRodarClaudeOpc(claude, pedido string, anexos []beatitudeAnexo, opc
 	}...)
 	if opc.Marca != nil { // antes da hora, que fecha a lista
 		r := beatitudeRegra{"marca", marcaRegra(opc.Marca.Contato)}
+		regras = append(regras[:len(regras)-1], r, regras[len(regras)-1])
+	}
+	if opc.Delegada != nil {
+		r := beatitudeRegra{"delegada", delegadaRegra}
 		regras = append(regras[:len(regras)-1], r, regras[len(regras)-1])
 	}
 	sistema := strings.Join(beatitudeAplicarRegras(regras, beatitudeRegrasPacote(), grupo), "\n")

@@ -491,6 +491,8 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 	}
 	// O que a ponte manda com "#bea" no texto nunca vira marca (beatitude_marcas.go).
 	marcaAnotarEnvioDaPonte(resp.ID, message, resp.Timestamp)
+	// O que a ponte manda nunca conta como "você escreveu" numa delegada.
+	delegadaAnotarEnvio(recipientJID.String(), resp.ID)
 
 	return true, fmt.Sprintf("Message sent to %s", recipient)
 }
@@ -990,8 +992,9 @@ func main() {
 			// Process regular messages
 			handleMessage(client, messageStore, v, logger)
 			if beatitudeDisponivel() {
-				beatitudeOnMessage(v) // modulo Beatitude (beatitude.go); sai cedo se desligado
-				beatitudeOnMarca(v)   // "#bea" em outra conversa (beatitude_marcas.go)
+				beatitudeOnMessage(v)  // modulo Beatitude (beatitude.go); sai cedo se desligado
+				beatitudeOnMarca(v)    // "#bea" em outra conversa (beatitude_marcas.go)
+				beatitudeOnDelegada(v) // conversa delegada (beatitude_delegadas.go)
 			}
 			if !v.Info.IsFromMe {
 				panelNoteReceived()

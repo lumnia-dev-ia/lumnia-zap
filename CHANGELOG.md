@@ -17,6 +17,22 @@
 - O texto da outra pessoa não vai ao app, aos logs nem ao histórico de
   pedidos: ao app vai só "#bea na conversa com X: pedido".
 
+**Conversa delegada**
+- Você delega uma conversa no app, ou com "#bea assume: objetivo" na própria
+  conversa. O Zap responde ao contato dentro do combinado, e só depois que o
+  app decide que a mensagem pode sair.
+- Antes de cada envio, o Zap confere de novo: nada sobre dinheiro, documento
+  ou termos sai sem o seu *sim*, mesmo que o app tenha liberado.
+- O Zap espera 60 s para juntar as mensagens do contato. Se você escrever na
+  conversa, ele para e avisa no grupo: *segue N* continua, *para N* encerra
+  (também o que estava agendado).
+- Sem resposta do contato em 3 horas (contando 8h–21h), sai uma cobrança curta,
+  uma vez só.
+- O texto do contato não vai ao app, aos logs nem ao histórico: o app recebe
+  só paráfrases e o que o Zap envia. Contrato: docs/ponte-delegadas.md do app.
+- A primeira mensagem de uma delegada e os passos aprovados com *sim N* saem
+  pelo caminho de sempre das ações aprovadas.
+
 **Evento de agenda pelo Beatitude, no Google ou no Microsoft**
 - O mordomo não cria mais evento pelo conector (Google, Outlook ou iPhone):
   ele monta o evento e a ponte o cria pela rota do app. Com convidados, o

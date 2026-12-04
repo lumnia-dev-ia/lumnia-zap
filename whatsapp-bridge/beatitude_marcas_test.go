@@ -34,6 +34,7 @@ type marcaAmbiente struct {
 	eventos  []beatitudeEvento
 	mu       sync.Mutex
 	resposta func(ev beatitudeEvento) (int, string)
+	rotas    map[string]func(metodo string, corpo []byte) (int, string)
 	srv      *httptest.Server
 }
 
@@ -80,6 +81,15 @@ func novoMarcaAmbiente(t *testing.T) *marcaAmbiente {
 		a.mu.Unlock()
 		if r.Header.Get("Authorization") != "Bearer bz_teste_0123456789" {
 			w.WriteHeader(401)
+			return
+		}
+		a.mu.Lock()
+		rota := a.rotas[r.URL.Path]
+		a.mu.Unlock()
+		if rota != nil {
+			st, corpo := rota(r.Method, b)
+			w.WriteHeader(st)
+			_, _ = w.Write([]byte(corpo))
 			return
 		}
 		switch r.URL.Path {

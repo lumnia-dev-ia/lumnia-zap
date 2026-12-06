@@ -17,12 +17,14 @@ import (
 )
 
 // "Pronta para rodar sozinha" (1.0.8): a ponte confere, a cada 5 minutos, se
-// este Mac vai mante-la no ar sem ninguem por perto. Mesma lista do
+// o macOS vai mante-la no ar enquanto a pessoa usa o Mac. Desde a 1.2.1 so o
+// que derruba a ponte com o Mac ligado: o item em segundo plano e o
+// encerramento de sessao. Repouso, FileVault e entrada automatica eram do
+// Mac que servia de mordomo 24 h (hoje no Beatitude Zap). Mesma lista do
 // instalador (installer/prontidao.go, copia deliberada: os dois modulos nao
 // compartilham codigo). Nasceu do Mac do pai do Diego em 17-10: o item em
 // segundo plano estava desligado e o macOS encerrava a sessao a cada 60 min
-// sem uso, e ninguem via. Aqui o painel mostra, e o sinal de vida leva ao
-// servidor, que pode avisar pelo app quando a ponte sumir.
+// sem uso, e ninguem via. Aqui o painel mostra.
 //
 // Limite: desligada, a ponte nao roda e nao avisa nada. Este arquivo so
 // consegue mostrar o problema ANTES de ele derrubar a ponte.
@@ -64,9 +66,7 @@ func prontidaoItens(agora bool) []prontidaoItem {
 		prontidaoServicoHabilitado(),
 		prontidaoServicoCarregado(),
 		prontidaoSemEncerramentoAutomatico(),
-		prontidaoSemRepouso(),
 	}
-	prontidaoCache.itens = append(prontidaoCache.itens, prontidaoFileVault(), prontidaoEntradaAutomatica())
 	prontidaoCache.em = time.Now()
 	return prontidaoCache.itens
 }
@@ -90,21 +90,6 @@ func prontidaoResumo() map[string]interface{} {
 		"ok":    prontidaoTudoOK(itens),
 		"itens": itens,
 	}
-}
-
-// prontidaoEstado e o que a ponte manda no sinal de vida (campo `estado`,
-// previsto no blueprint de 14-10). Chaves curtas e estaveis: o servidor
-// guarda e o app mostra em Instalar. Nil fora do macOS.
-func prontidaoEstado() map[string]interface{} {
-	itens := prontidaoItens(false)
-	if itens == nil {
-		return nil
-	}
-	e := map[string]interface{}{"plataforma": "mac", "pronta": prontidaoTudoOK(itens)}
-	for _, c := range itens {
-		e[c.Chave] = c.OK
-	}
-	return e
 }
 
 func prontidaoServicoHabilitado() prontidaoItem {
@@ -189,59 +174,6 @@ func prontidaoSemEncerramentoAutomatico() prontidaoItem {
 		c.Fazer = "A ponte para junto com a sessão. Desligue em Ajustes > Privacidade e Segurança > Avançado… > " +
 			"\"Encerrar sessão automaticamente após inatividade\" (pede a senha de administrador) e deixe o bloqueio de tela com senha ligado."
 	}
-	return c
-}
-
-func prontidaoSemRepouso() prontidaoItem {
-	out, err := exec.Command("/usr/bin/pmset", "-g").CombinedOutput()
-	minutos := -1
-	if err == nil {
-		if m := regexp.MustCompile(`(?m)^\s*sleep\s+(\d+)`).FindSubmatch(out); m != nil {
-			minutos, _ = strconv.Atoi(string(m[1]))
-		}
-	}
-	c := prontidaoItem{Chave: "sem_repouso", Nome: "Mac sem repouso", OK: minutos == 0}
-	switch {
-	case minutos < 0:
-		c.Visto = "não consegui ler o pmset"
-		c.Fazer = "Confira em Ajustes > Economia de Energia que o Mac não entra em repouso; ou, no Terminal: sudo pmset -a sleep 0"
-	case minutos == 0:
-		c.Visto = "o Mac não dorme"
-	default:
-		c.Visto = fmt.Sprintf("entra em repouso após %d min", minutos)
-		c.Fazer = "Dormindo, a ponte não recebe nem manda nada. No Terminal: sudo pmset -a sleep 0 (pede a senha de administrador)."
-	}
-	return c
-}
-
-func prontidaoFileVault() prontidaoItem {
-	out, err := exec.Command("/usr/bin/fdesetup", "status").CombinedOutput()
-	s := strings.TrimSpace(string(out))
-	c := prontidaoItem{Chave: "filevault_desligado", Nome: "FileVault desligado", Aviso: true}
-	switch {
-	case err == nil && strings.Contains(s, "FileVault is Off"):
-		c.OK, c.Visto = true, "desligado"
-	case err == nil && strings.Contains(s, "FileVault is On"):
-		c.Visto = "ligado"
-		c.Fazer = "Com o FileVault ligado, depois de uma queda de energia o Mac para na tela de senha e a ponte só volta quando alguém entrar. " +
-			"Num Mac que fica em lugar seguro e serve só de ponte, desligue em Ajustes > Privacidade e Segurança > FileVault. Num notebook que sai de casa, deixe ligado."
-	default:
-		c.Visto = "não consegui ler o fdesetup"
-	}
-	return c
-}
-
-func prontidaoEntradaAutomatica() prontidaoItem {
-	out, err := exec.Command("/usr/bin/defaults", "read", "/Library/Preferences/com.apple.loginwindow", "autoLoginUser").CombinedOutput()
-	usuario := strings.TrimSpace(string(out))
-	c := prontidaoItem{Chave: "entrada_automatica", Nome: "Entrada automática ligada", Aviso: true}
-	if err == nil && usuario != "" {
-		c.OK, c.Visto = true, "entra como "+usuario
-		return c
-	}
-	c.Visto = "desligada"
-	c.Fazer = "Sem entrada automática, depois de reiniciar o Mac a ponte só volta quando alguém fizer login. " +
-		"Ligue em Ajustes > Usuários e Grupos > \"Iniciar sessão automaticamente como\" (precisa do FileVault desligado). O bloqueio de tela com senha continua valendo."
 	return c
 }
 

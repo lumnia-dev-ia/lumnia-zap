@@ -205,7 +205,9 @@ func TestDiarioRegistraOndeGravou(t *testing.T) {
 func TestDetectarClaudeNaoAceitaSoConfig(t *testing.T) {
 	home := t.TempDir()
 	semearConfig(t, filepath.Join(home, "Library", "Application Support", "Claude"), `{}`)
-	if detectarClaude(home) && !arquivoExiste(claudeApp) {
+	// Num Mac com algum Claude*.app em /Applications o detector acerta ao
+	// dizer que há app; o teste só vale onde não há nenhum.
+	if achados, _ := filepath.Glob(filepath.Join("/Applications", "Claude*.app")); len(achados) == 0 && detectarClaude(home) {
 		t.Fatal("config sozinha não pode valer como app instalado")
 	}
 	if !configClaudeExiste(home) {

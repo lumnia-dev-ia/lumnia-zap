@@ -1,5 +1,15 @@
 # Mudanças
 
+## 1.2.1 — dezembro de 2026
+
+- O cartão "Pronta para rodar sozinha" deixa de pedir Mac sem repouso,
+  FileVault desligado e entrada automática: isso era do Mac que servia de
+  mordomo 24 h (hoje no Beatitude Zap). Ficam só o item em segundo plano e o
+  encerramento automático de sessão, que derrubam a ponte com o Mac em uso.
+  O instalador também deixa de avisar sobre o repouso.
+- Teste do instalador não falha mais num Mac que tem outro Claude*.app em
+  /Applications.
+
 ## 1.2.0 — dezembro de 2026
 
 **O Lumnia Zap fica só com WhatsApp ↔ Claude**

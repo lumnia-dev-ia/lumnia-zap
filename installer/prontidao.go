@@ -27,13 +27,12 @@ type conferencia struct {
 	fazer string
 }
 
-// prontidao roda as quatro conferencias. Nao decide nada: quem chama mostra.
+// prontidao roda as tres conferencias. Nao decide nada: quem chama mostra.
 func prontidao() []conferencia {
 	return []conferencia{
 		servicoHabilitado(),
 		servicoCarregado(),
 		semEncerramentoAutomatico(),
-		semRepouso(),
 	}
 }
 
@@ -107,34 +106,6 @@ func semEncerramentoAutomatico() conferencia {
 			"Desligue em Ajustes > Privacidade e Segurança > Avançado… > "+
 			"\"Encerrar sessão automaticamente após inatividade\" (pede a senha de administrador). "+
 			"Com a sessão sempre aberta, ligue o bloqueio de tela com senha.", segundos/60)
-	}
-	return c
-}
-
-// semRepouso: o Mac dorme? Dormindo, a ponte nao recebe nem manda nada.
-// pmset -g mostra o perfil em uso; "sleep 0" e o que o roteiro de instalacao
-// pede (sudo pmset -a sleep 0).
-func semRepouso() conferencia {
-	out, err := exec.Command("/usr/bin/pmset", "-g").CombinedOutput()
-	minutos := -1
-	if err == nil {
-		re := regexp.MustCompile(`(?m)^\s*sleep\s+(\d+)`)
-		if m := re.FindSubmatch(out); m != nil {
-			minutos, _ = strconv.Atoi(string(m[1]))
-		}
-	}
-	c := conferencia{nome: "Mac sem repouso", ok: minutos == 0}
-	switch {
-	case minutos < 0:
-		c.visto = "pmset -g: não consegui ler"
-		c.fazer = "Confira em Ajustes > Economia de Energia (ou Bateria) que o Mac não entra em repouso; " +
-			"ou, no Terminal: sudo pmset -a sleep 0"
-	case minutos == 0:
-		c.visto = "pmset -g: sleep 0"
-	default:
-		c.visto = fmt.Sprintf("pmset -g: sleep %d", minutos)
-		c.fazer = fmt.Sprintf("Este Mac entra em repouso após %d min, e a ponte para junto. "+
-			"No Terminal: sudo pmset -a sleep 0 (pede a senha de administrador).", minutos)
 	}
 	return c
 }

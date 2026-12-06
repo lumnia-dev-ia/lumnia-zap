@@ -109,6 +109,41 @@ func ponteAtiva() bool {
 	return ligado && pareado
 }
 
+// ponteSinalDeVida: o POST do sinal de vida, com `estado` (Mac), `frota` e
+// `comandos_feitos` (frota.go). Devolve false se o servidor não respondeu.
+func ponteSinalDeVida(whatsappOK bool) bool {
+	// `estado` (1.0.8): o que este Mac pode fazer com a ponte quando ninguem
+	// estiver olhando (prontidao.go). Fora do macOS o campo nao vai.
+	sinal := map[string]interface{}{}
+	if e := prontidaoEstado(); e != nil {
+		sinal["estado"] = e
+	}
+	entregues := frotaAnexar(sinal, whatsappOK)
+	var resp struct {
+		EnderecoTela *string        `json:"endereco_tela"` // 1.1.2; o servidor ainda pode não mandar
+		Comandos     []frotaComando `json:"comandos"`
+		Alvo         *struct {
+			Commit string `json:"commit"`
+		} `json:"alvo"`
+	}
+	if _, err := ponteChamar("/api/ponte/sinal-de-vida", sinal, &resp); err != nil {
+		ponteErro(err)
+		return false
+	}
+	frotaEntregues(entregues)
+	if resp.Alvo != nil {
+		frotaGravarAlvo(resp.Alvo.Commit)
+	}
+	frotaReceber(resp.Comandos)
+	ponte.mu.Lock()
+	if resp.EnderecoTela != nil {
+		ponte.enderecoTela = ponteEnderecoSeguro(*resp.EnderecoTela)
+	}
+	ponte.vistoEm = time.Now()
+	ponte.mu.Unlock()
+	return true
+}
+
 // pontePareado nao toca beatitude.mu (pode ser chamado com ele preso).
 func pontePareado() bool {
 	ponte.mu.Lock()
@@ -132,6 +167,12 @@ func ponteLaco() {
 		case <-ponte.acordar:
 		}
 		if !ponteAtiva() || panel.client == nil || !panel.client.IsConnected() {
+			// Frota: pareado mas sem WhatsApp (ou sem o módulo ligado), o
+			// sinal de vida sai mesmo assim, com estado e comandos — é quando
+			// o Diego mais precisa reiniciar o Zap de longe.
+			if pontePareado() {
+				ponteSinalDeVida(false)
+			}
 			continue
 		}
 		ponteRodada()
@@ -139,26 +180,10 @@ func ponteLaco() {
 }
 
 func ponteRodada() {
-	// `estado` (1.0.8): o que este Mac pode fazer com a ponte quando ninguem
-	// estiver olhando (prontidao.go). O servidor ignora o campo enquanto nao
-	// o conhecer; quando conhecer, o app mostra em Instalar e avisa pelo push
-	// se o sinal sumir. Fora do macOS o campo nao vai.
-	sinal := map[string]interface{}{}
-	if e := prontidaoEstado(); e != nil {
-		sinal["estado"] = e
-	}
-	var resp struct {
-		EnderecoTela *string `json:"endereco_tela"` // 1.1.2; o servidor ainda pode não mandar
-	}
-	if _, err := ponteChamar("/api/ponte/sinal-de-vida", sinal, &resp); err != nil {
-		ponteErro(err)
+	if !ponteSinalDeVida(true) {
 		return
 	}
 	ponte.mu.Lock()
-	if resp.EnderecoTela != nil {
-		ponte.enderecoTela = ponteEnderecoSeguro(*resp.EnderecoTela)
-	}
-	ponte.vistoEm = time.Now()
 	precisaRetrato := time.Since(ponte.ultimoRetrato) > ponteRetratoCada
 	ponte.mu.Unlock()
 	if precisaRetrato {

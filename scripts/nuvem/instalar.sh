@@ -14,7 +14,8 @@
 #   - Claude Code, uv e o servidor MCP do Zap;
 #   - Lumnia Zap compilado desta branch, como serviço do sistema (painel em 127.0.0.1:8080,
 #     só visível de dentro da área de trabalho);
-#   - atualização automática de madrugada pela mesma branch (atualizar.sh).
+#   - manutenção automática de madrugada (atualizar.sh): sistema, Chrome, Claude Code e Zap;
+#   - comandos do painel /frota do app (comando-root + sudoers só com eles).
 #
 # É idempotente: rodar de novo atualiza o Zap e confere o resto.
 # Os logins (Google/Microsoft, Claude, WhatsApp) são da pessoa e ficam fora do script.
@@ -208,6 +209,34 @@ install -d -o "$USUARIO" -g "$USUARIO" "$CASA/.config/lumnia"
 [ -s "$CASA/.config/lumnia/endereco" ] || echo "https://$IP_TELA:$PORTA_TELA" > "$CASA/.config/lumnia/endereco"
 chown -R "$USUARIO:$USUARIO" "$CASA/.config/lumnia"
 
+# ------------------------------------------------------------------ frota (05-12)
+passo "Frota: Chrome na atualização automática e comandos do painel"
+# Chrome entra no unattended-upgrades (por padrão só as origens de segurança do Ubuntu).
+cat > /etc/apt/apt.conf.d/51lumnia <<'APT'
+// Lumnia: o Chrome também se atualiza sozinho (scripts/nuvem/atualizar.sh roda o unattended-upgrade).
+Unattended-Upgrade::Origins-Pattern:: "origin=Google LLC";
+Unattended-Upgrade::Automatic-Reboot "false";
+APT
+# O Zap (usuário sem sudo) só pode pedir ao root estes cinco comandos, a mando do painel /frota.
+install -d -o root -g root -m 0755 /usr/local/lib/lumnia
+install -o root -g root -m 0755 "$DESTINO/scripts/nuvem/comando-root.sh" /usr/local/lib/lumnia/comando-root
+command -v sudo >/dev/null || apt-get install -y sudo
+SUDOERS_TMP=$(mktemp)
+{
+  echo "# Lumnia: comandos do painel /frota (scripts/nuvem/comando-root.sh). Nada além destes."
+  for c in atualizar reiniciar_zap reiniciar_tela rodar_manha reiniciar_maquina; do
+    echo "$USUARIO ALL=(root) NOPASSWD: /usr/local/lib/lumnia/comando-root $c"
+  done
+} > "$SUDOERS_TMP"
+if visudo -cf "$SUDOERS_TMP" >/dev/null; then
+  install -o root -g root -m 0440 "$SUDOERS_TMP" /etc/sudoers.d/lumnia-comando
+else
+  aviso "sudoers da frota inválido; comandos de root do painel ficam desligados"
+fi
+rm -f "$SUDOERS_TMP"
+# atualizar.sh grava aqui o resultado da madrugada; o Zap lê para o app.
+install -d -o "$USUARIO" -g "$USUARIO" "$CASA/.config/lumnia"
+
 # ------------------------------------------------------------------ serviços
 passo "Serviços do sistema"
 cat > /etc/systemd/system/lumnia-tela.service <<UNIT
@@ -319,6 +348,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
+TimeoutStartSec=45min
 ExecStart=$DESTINO/scripts/nuvem/atualizar.sh
 UNIT
 
@@ -360,6 +390,7 @@ como 'test -x ~/.local/bin/claude' && ok "Claude Code instalado" || falha "Claud
 systemctl is-active --quiet lumnia-manha.timer && ok "rodada da manhã agendada ($(systemctl show -p NextElapseUSecRealtime --value lumnia-manha.timer))" || falha "rodada da manhã sem agendamento"
 systemctl is-active --quiet lumnia-verificar.timer && ok "verificador agendado ($(systemctl show -p NextElapseUSecRealtime --value lumnia-verificar.timer))" || falha "verificador sem agendamento"
 systemctl is-active --quiet lumnia-atualizar.timer && ok "atualização automática agendada (branch $BRANCH)" || falha "atualização automática sem agendamento"
+sudo -u "$USUARIO" sudo -n -l /usr/local/lib/lumnia/comando-root atualizar >/dev/null 2>&1 && ok "comandos do painel /frota liberados" || falha "comandos do painel /frota sem sudoers"
 IP=$(curl -fsS https://api.ipify.org || hostname -I | awk '{print $1}')
 echo
 echo "Pronto. A tela abre em https://$IP:$PORTA_TELA (usuário $USUARIO e a senha escolhida)."

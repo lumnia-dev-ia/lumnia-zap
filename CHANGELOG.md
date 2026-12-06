@@ -1,5 +1,31 @@
 # Mudanças
 
+## Frota — dezembro de 2026 (05-12)
+
+**Computadores que se mantêm sozinhos (nuvem)**
+- A madrugada (atualizar.sh, 3h40) cuida da máquina inteira: sistema e Chrome
+  (unattended-upgrade com a origem do Google), Claude Code (claude update),
+  Zap, reabre o Chrome se o aberto ficou velho e reinicia a máquina aos
+  domingos quando o Ubuntu pede. Cada passo vai em
+  ~/.config/lumnia/manutencao.json. Mensagem agendada nos próximos 10 min e
+  tarefa do mordomo em curso adiam o que reinicia algo.
+- O Zap instala o commit-alvo que o app mandar (canal teste/estável); sem
+  alvo, segue a branch, como antes.
+
+**Painel /frota do app**
+- O sinal de vida leva `frota` (versões, WhatsApp, Chrome, disco, segurada,
+  reboot pendente, última manutenção) e `comandos_feitos`; a resposta pode
+  trazer `comandos` e `alvo`. Sem conteúdo: logs passam por filtro de
+  telefone, JID, e-mail e texto entre aspas.
+- Lista fechada de comandos: atualizar_agora, reiniciar_zap,
+  reiniciar_chrome, reiniciar_tela, rodar_manha, verificar, coletar_log,
+  reiniciar_maquina, segurar, liberar. Os de root passam por
+  /usr/local/lib/lumnia/comando-root, liberado no sudoers só com esses
+  argumentos. Idempotente por id; comando com mais de 2 h expira.
+- O sinal de vida sai também com o WhatsApp desconectado (pareado), para dar
+  para reiniciar o Zap de longe.
+- Mac e Windows: coletar_log; os demais respondem nao_se_aplica.
+
 ## 1.1.7 — dezembro de 2026
 
 **Navegador**

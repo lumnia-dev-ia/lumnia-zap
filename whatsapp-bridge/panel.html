@@ -594,7 +594,7 @@ function mostrarAtualizacao(a) {
 async function atualizar() {
   if (!confirm('Atualizar o Lumnia Zap agora?\n\nA ponte baixa a versão nova, troca os arquivos e reinicia sozinha em menos de um minuto. O WhatsApp continua vinculado e nada das suas configurações muda.')) return;
   try {
-    await api('/api/panel/atualizar', { method: 'POST', headers: BT_HDR, body: '{}' });
+    await api('/api/panel/atualizar', { method: 'POST', headers: PAINEL_HDR, body: '{}' });
     $('atualizacao').textContent = '· baixando a versão nova…';
   } catch (e) { alert('Não consegui atualizar: ' + e.message); }
 }

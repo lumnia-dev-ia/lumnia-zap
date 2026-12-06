@@ -1,5 +1,11 @@
 # Mudanças
 
+## 1.2.2 — dezembro de 2026
+
+- Conserta o botão "Atualizar" do painel ("BT_HDR is not defined"): ele usava
+  uma constante do bloco do Beatitude, removido na 1.2.0. Conferido o painel
+  inteiro: nenhum outro nome ou rota órfã.
+
 ## 1.2.1 — dezembro de 2026
 
 - O cartão "Pronta para rodar sozinha" deixa de pedir Mac sem repouso,

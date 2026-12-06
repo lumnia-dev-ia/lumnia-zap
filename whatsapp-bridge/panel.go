@@ -206,6 +206,9 @@ func panelConnect() {
 // Windows) subir uma copia limpa, que ao nao achar aparelho no banco gera um
 // QR novo. O historico de mensagens fica intacto: mora em messages.db.
 func panelHandleLoggedOut() {
+	if desinstalandoAgora.Load() {
+		return // a desinstalação pediu o logout e termina a ponte ela mesma
+	}
 	panel.logger.Warnf("Sessao encerrada pelo WhatsApp — reiniciando para gerar um novo QR code")
 	time.Sleep(2 * time.Second)
 	os.Exit(0)
@@ -287,11 +290,7 @@ func apiSendsSince(t time.Time) int {
 	if panel.store == nil {
 		return 0
 	}
-	// As respostas do mordomo no grupo Beatitude (so a propria pessoa esta
-	// nele) nao sao envio a terceiros: ficam fora do teto. Antes contavam, e
-	// uma madrugada de conversa no grupo travava o "sim" e os agendados (10-11).
-	_ = panel.store.db.QueryRow(
-		`SELECT COUNT(*) FROM panel_api_sends WHERE sent_at >= ? AND COALESCE(source,'') <> 'beatitude'`, t).Scan(&n)
+	_ = panel.store.db.QueryRow(`SELECT COUNT(*) FROM panel_api_sends WHERE sent_at >= ?`, t).Scan(&n)
 	return n
 }
 
@@ -480,10 +479,6 @@ func startPanelScheduler() {
 	panel.logger.Infof("Painel: agendador ativo (fuso %s)", panelLoc)
 }
 
-// panelAoRodarAgendamento, quando definido (modulo Beatitude), e avisado de
-// cada agendamento tratado: status "enviada", "falhou: ..." ou "perdida ...".
-var panelAoRodarAgendamento func(id int64, status string, quando time.Time)
-
 func runDueSchedules() {
 	panel.mu.RLock()
 	store, client := panel.store, panel.client
@@ -557,19 +552,14 @@ func runDueSchedules() {
 		if p.s.Mode == "once" {
 			_, _ = store.db.Exec(`UPDATE panel_schedules SET enabled = 0 WHERE id = ?`, p.s.ID)
 		}
-		if panelAoRodarAgendamento != nil {
-			panelAoRodarAgendamento(p.s.ID, status, p.occ)
-		}
 	}
 }
 
 // ---------------------------------------------------------------- HTTP
 
-// panelHTMLParaPlataforma adapta o painel embutido ao sistema: marca no <body>
-// se o Beatitude existe aqui (o script le data-beatitude e, com "0", nem monta
-// o cartao) e troca os textos escritos para o Mac. O HTML embutido e o do Mac;
-// no Windows e no Linux a maquina vira "computador" (como maquina() nas
-// mensagens) e, no Windows, a ajuda do servico deixa de citar launchctl.
+// panelHTMLParaPlataforma adapta o painel embutido ao sistema: troca os textos
+// escritos para o Mac. O HTML embutido e o do Mac; fora dele a maquina vira
+// "computador" e, no Windows, a ajuda do servico deixa de citar launchctl.
 func panelHTMLParaPlataforma(goos string) []byte {
 	if goos == "darwin" {
 		return panelHTML
@@ -579,7 +569,6 @@ func panelHTMLParaPlataforma(goos string) []byte {
 		html = bytes.Replace(html, []byte(de), []byte(para), 1)
 	}
 	if goos == "windows" {
-		troca(`<body data-beatitude="1">`, `<body data-beatitude="0">`)
 		troca("Aí o problema é o serviço, não a sessão. No Terminal:</p>\n      <pre>launchctl list | grep lumnia\ntail -30 ~/Library/Application\\ Support/LumniaZap/logs/bridge.log\nlaunchctl kickstart -k gui/$(id -u)/dev.lumnia.zap</pre>",
 			"Aí o problema é o serviço, não a sessão. Reinicie o computador e, depois de entrar no Windows, "+
 				"abra o Lumnia Zap pelo Menu Iniciar. Se continuar assim, desinstale e instale de novo: "+
@@ -603,11 +592,7 @@ func registerPanelRoutes() {
 	}
 
 	http.HandleFunc("/", h(func(w http.ResponseWriter, r *http.Request) {
-		// "/beatitude" serve o mesmo painel com o cartão do Beatitude à mostra;
-		// em "/" ele fica escondido até alguém ligar o módulo (panel.html).
-		// No Windows o módulo não existe: "/beatitude" é 404.
-		beatitudeURL := r.URL.Path == "/beatitude" || r.URL.Path == "/beatitude/"
-		if r.URL.Path != "/" && !(beatitudeURL && beatitudeDisponivel()) {
+		if r.URL.Path != "/" {
 			http.NotFound(w, r)
 			return
 		}
@@ -621,6 +606,7 @@ func registerPanelRoutes() {
 	http.HandleFunc("/api/panel/qr.png", h(panelQRHandler))
 	http.HandleFunc("/api/panel/reconnect", h(panelReconnectHandler))
 	http.HandleFunc("/api/panel/unlink", h(panelUnlinkHandler))
+	http.HandleFunc("/api/panel/desinstalar", h(desinstalarHandler))
 	http.HandleFunc("/api/panel/prontidao", h(panelProntidaoHandler))
 	http.HandleFunc("/api/panel/prontidao/itens-de-inicio", h(panelProntidaoAbrirHandler))
 	http.HandleFunc("/api/panel/contacts", h(panelContactsHandler))
@@ -691,8 +677,9 @@ func panelStatusHandler(w http.ResponseWriter, r *http.Request) {
 	if !lastRecv.IsZero() {
 		resp["last_received_secs"] = int(time.Since(lastRecv).Seconds())
 	}
-	ligacaoStatus(resp)  // instalação, sinal do Claude, teste e primeiros passos
-	waVersaoStatus(resp) // versão do WhatsApp Web e 405 em aberto (versao_whatsapp.go)
+	ligacaoStatus(resp)       // instalação, sinal do Claude, teste e primeiros passos
+	waVersaoStatus(resp)      // versão do WhatsApp Web e 405 em aberto (versao_whatsapp.go)
+	avisoMigracaoStatus(resp) // computador que usava o módulo antigo (aviso_migracao.go)
 	if qrActive {
 		// O WhatsApp rotaciona o codigo a cada ~20s.
 		remaining := 20 - int(time.Since(qrSetAt).Seconds())

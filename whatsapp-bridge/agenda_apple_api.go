@@ -16,7 +16,7 @@ package main
 //   POST /api/agenda/desconectar     (painel)
 //
 // Tudo so em localhost, como o resto do painel. As rotas que mudam a
-// configuracao exigem o cabecalho do painel (beatitudeExigePainel).
+// configuracao exigem o cabecalho do painel (exigePainel).
 
 import (
 	"context"
@@ -191,7 +191,7 @@ func agendaLivreHandler(w http.ResponseWriter, r *http.Request) {
 	}
 	dias := map[int]bool{}
 	if s := q.Get("dias_semana"); s != "" {
-		for _, d := range strings.Split(strings.ToLower(ponteSemAcento(s)), ",") {
+		for _, d := range strings.Split(strings.ToLower(semAcento(s)), ",") {
 			d = strings.TrimSpace(d)
 			for i, nome := range []string{"dom", "seg", "ter", "qua", "qui", "sex", "sab"} {
 				if d == nome || d == strconv.Itoa(i) {
@@ -242,7 +242,7 @@ func agendaCriarHandler(w http.ResponseWriter, r *http.Request) {
 // --- configuracao pela pagina (exige o cabecalho do painel)
 
 func agendaTestarHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	var p struct {
@@ -264,7 +264,7 @@ func agendaTestarHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func agendaConfigurarHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	var p struct {
@@ -287,7 +287,7 @@ func agendaConfigurarHandler(w http.ResponseWriter, r *http.Request) {
 }
 
 func agendaDesconectarHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	agendaDesconectar()

@@ -107,7 +107,7 @@
   @media (max-width:720px){.tiles{grid-template-columns:1fr}.meta{gap:16px}}
 </style>
 </head>
-<body data-beatitude="1">
+<body>
 <div class="wrap">
 
   <header>
@@ -118,6 +118,11 @@
     <div class="spacer"></div>
     <span class="hint" id="clock"></span>
   </header>
+
+  <!-- AVISO DE MIGRAÇÃO (aviso_migracao.go) -->
+  <div class="card" id="aviso-migracao" style="display:none;border-color:var(--critical)">
+    <div id="aviso-migracao-txt" style="font-weight:560;color:var(--critical)"></div>
+  </div>
 
   <!-- PRIMEIROS PASSOS (claude_ligacao.go) — some quando concluído; volta pelo rodapé -->
   <div class="card" id="onb" style="display:none">
@@ -283,19 +288,6 @@
     Se o Mac estiver desligado na hora marcada, o envio é registrado como perdido, nunca enviado atrasado.</div>
   </div>
 
-  <!-- BEATITUDE (modulo desligado por padrao; beatitude.go). Escondido para quem
-       so quer o Zap no Claude: aparece em /beatitude, pelo link do rodape, ou
-       sozinho quando o modulo esta ligado ou no meio da configuracao. -->
-  <div class="card" id="beatitude" style="display:none">
-    <h2>Beatitude · o mordomo pelo WhatsApp</h2>
-    <div id="bt-wrap"><div class="empty">carregando…</div></div>
-    <div id="bt-codigo-box" style="display:none;margin-top:10px">
-      <label class="fl" for="bt-codigo">Código mostrado pelo navegador</label>
-      <div class="row" style="margin:0"><div class="field"><input id="bt-codigo" autocomplete="off"></div>
-      <button class="btn" onclick="btEnviarCodigo()">Enviar código</button></div>
-    </div>
-  </div>
-
   <div class="card">
     <details>
       <summary>Se nem este painel abrir (a ponte não subiu)</summary>
@@ -306,10 +298,17 @@ launchctl kickstart -k gui/$(id -u)/dev.lumnia.zap</pre>
     </details>
   </div>
 
+  <!-- DESINSTALAR (desinstalar.go) -->
+  <div class="card" id="desinstalar">
+    <details id="des-det" ontoggle="if (this.open) desCarregar()">
+      <summary>Desinstalar o Lumnia Zap</summary>
+      <div id="des-corpo" style="margin-top:11px"></div>
+    </details>
+  </div>
+
   <footer>Painel local em localhost · inacessível fora desta máquina ·
     <a href="https://lumnia.dev" target="_blank" rel="noopener">lumnia.dev</a>
-    · <a href="#" onclick="return onbConcluir(false)">Primeiros passos</a>
-    <span id="bt-link"> · <a href="/beatitude" onclick="return btAbrir()">Beatitude</a></span></footer>
+    · <a href="#" onclick="return onbConcluir(false)">Primeiros passos</a></footer>
 </div>
 
 <script>
@@ -352,6 +351,8 @@ let qrRemaining = 0;
 async function refreshStatus() {
   try {
     const s = await api('/api/panel/status');
+    $('aviso-migracao').style.display = s.aviso_migracao ? '' : 'none';
+    $('aviso-migracao-txt').textContent = s.aviso_migracao || '';
     const st = $('state'), txt = $('state-text');
     st.className = 'state ' + (s.connected ? 'ok' : (s.needs_pair ? 'bad' : 'wait'));
     txt.textContent = s.connected ? 'Conectado'
@@ -513,20 +514,20 @@ function mostrarOnboarding(s) {
   const dt = x => { const d = x ? new Date(String(x).replace(' ', 'T')) : null; return d && !isNaN(d) ? d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—'; };
   const ligou = c.ultimo_sinal_secs != null || c.config === 'ok' || t === 'linux';
   const passos = [];
-  passos.push(btPasso(1, s.connected, 'WhatsApp conectado', s.connected ? ''
+  passos.push(passo(1, s.connected, 'WhatsApp conectado', s.connected ? ''
     : s.whatsapp_recusou ? 'O WhatsApp recusou a versão e o Zap está tentando de novo sozinho. Não leia o QR: a sessão está salva.'
     : 'Escaneie o QR code abaixo com o celular.'));
-  passos.push(btPasso(2, (o.mensagens || 0) > 0, 'Histórico chegando',
+  passos.push(passo(2, (o.mensagens || 0) > 0, 'Histórico chegando',
     `${o.mensagens || 0} mensagens em ${o.conversas || 0} conversas${o.mais_antiga ? ', de ' + dt(o.mais_antiga) + ' a ' + dt(o.mais_nova) : ''}. ` +
     'Nos primeiros minutos, deixe o WhatsApp do celular aberto e com a tela ligada; no iPhone o histórico só anda assim.'));
-  passos.push(btPasso(3, ligou, 'Ligar o Claude',
+  passos.push(passo(3, ligou, 'Ligar o Claude',
     t === 'windows-store'
       ? 'Baixe a extensão em <a href="https://github.com/lumnia-dev-ia/lumnia-zap/releases/latest/download/lumnia-zap.mcpb">lumnia-zap.mcpb</a> e abra o arquivo com o Claude Desktop (ou arraste para a janela do Claude) e confirme a instalação.'
       : t === 'linux' ? 'Nesta máquina quem usa o Zap é o Claude Code.' : 'O instalador já fez isso. Se aparecer um aviso vermelho em "Ligação com o Claude", use Reparar.'));
-  passos.push(btPasso(4, c.ultimo_sinal_secs != null, 'Reiniciar o Claude de verdade',
+  passos.push(passo(4, c.ultimo_sinal_secs != null, 'Reiniciar o Claude de verdade',
     t === 'linux' ? '' : comoSairDoClaude(t).replace(/^./, m => m.toUpperCase()) + ' e abra de novo. Só assim ele lê a configuração nova.'));
-  passos.push(btPasso(5, !!te.achou, 'Testar', 'Clique em <b>Testar com o Claude</b>, no cartão "Ligação com o Claude", e siga o pedido que aparecer.'));
-  passos.push(btPasso(6, false, 'O que pedir',
+  passos.push(passo(5, !!te.achou, 'Testar', 'Clique em <b>Testar com o Claude</b>, no cartão "Ligação com o Claude", e siga o pedido que aparecer.'));
+  passos.push(passo(6, false, 'O que pedir',
     PEDIDOS.map(p => `<div class="actions" style="margin:4px 0"><span style="flex:1">${esc(p)}</span><button class="btn ghost" onclick="copiar(${esc(JSON.stringify(p))}, this)">Copiar</button></div>`).join('') +
     '<div style="margin-top:8px">Mensagens programadas (parabéns de aniversário, lembretes) você cria aqui no painel, em "Enviar ou programar".</div>' +
     '<div class="st" style="margin-top:6px">O Claude só lê quando você pede; não é robô de resposta. Ele lê e envia pelo seu número, neste computador. Cliente não oficial do WhatsApp pode levar a restrição da conta pelo WhatsApp (termos, seção 13-A).</div>'));
@@ -791,31 +792,8 @@ async function doUnlink() {
 }
 
 
-/* ---------- Beatitude ---------- */
-let btLigado = false, btPoll = false, btConsent = false, btGrupoSel = '';
-// O cartão só aparece se a pessoa pediu (/beatitude, #beatitude ou o link do
-// rodapé) ou se o módulo já está em uso. Quem baixou só para ter o WhatsApp no
-// Claude nunca o vê.
-const btPedidoNaURL = /^\/beatitude\/?$/.test(location.pathname) || location.hash === '#beatitude';
-let btPedido = btPedidoNaURL;
-// No Windows a ponte troca para data-beatitude="0" (panel.go): sem cartão,
-// sem link e sem consulta nenhuma ao módulo.
-const btDisponivel = document.body.dataset.beatitude !== '0';
-function btMostrar(sim) {
-  $('beatitude').style.display = sim ? '' : 'none';
-  $('bt-link').style.display = sim ? 'none' : '';
-}
-function btAbrir() {
-  btPedido = true;
-  try { history.replaceState(null, '', '/beatitude'); } catch (e) {}
-  btMostrar(true);
-  loadBeatitude().then(() => $('beatitude').scrollIntoView({ behavior: 'smooth' }));
-  return false;
-}
-const BT_HDR = { 'Content-Type': 'application/json', 'X-Lumnia-Painel': '1' };
-const btPost = (path, body) => api(path, { method: 'POST', headers: BT_HDR, body: JSON.stringify(body || {}) });
-
-function btPasso(n, ok, titulo, corpo) {
+/* ---------- passos (primeiros passos) ---------- */
+function passo(n, ok, titulo, corpo) {
   const marca = ok
     ? '<span style="color:var(--good-ink);font-weight:700">✓</span>'
     : `<span style="color:var(--ink-muted);font-weight:600">${n}</span>`;
@@ -825,217 +803,36 @@ function btPasso(n, ok, titulo, corpo) {
     ${corpo ? `<div style="margin-top:6px;font-size:13.5px;color:var(--ink-2)">${corpo}</div>` : ''}</div></div>`;
 }
 
-async function loadBeatitude() {
-  const w = $('bt-wrap');
-  try {
-    const b = await api('/api/panel/beatitude');
-    btLigado = !!b.ligado;
-    btPoll = !!(b.instalando || b.login_ativo);
-    if (!btPedido && !(b.ligado || b.instalando || b.login_ativo)) { btMostrar(false); return; }
-    btMostrar(true);
-    if (b.ligado) {
-      // medição (15-10): onde o tempo de cada pedido foi parar
-      const seg = ms => ms >= 1000 ? (ms/1000).toFixed(ms >= 10000 ? 0 : 1) + ' s' : (ms > 0 ? ms + ' ms' : '—');
-      const fases = r => r.total_ms ? `<span class="st">espera ${seg(r.espera_ms)}${r.transcricao_ms ? ' · áudio ' + seg(r.transcricao_ms) : ''} · subida ≈${seg(r.subida_ms)} · ferramentas ≈${seg(r.ferramentas_ms)} · modelo ${seg(r.api_ms)} · ${r.turnos} turno${r.turnos === 1 ? '' : 's'}${r.modelo ? ' · ' + esc(r.modelo) : ''}</span>` : '';
-      const runs = (b.execucoes || []).map(r =>
-        `<tr><td class="num">${esc(new Date(r.em).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'}))}</td>
-         <td class="msg">${esc(r.pedido)}</td><td>${r.status === 'ok' || r.status === 'envio' ? esc(r.status === 'envio' ? 'enviado' : 'ok') + (r.erro ? '<span class="st">' + esc(r.erro) + '</span>' : '') : '<span style="color:var(--critical)">' + esc(r.erro || r.status) + '</span>'}</td>
-         <td class="num">${r.total_ms ? seg(r.total_ms) : '—'}${fases(r)}</td></tr>`).join('');
-      const md = b.medidas || {};
-      const resumo = md.n ? `<div class="note" style="margin:0 0 12px"><div><b>Tempo de resposta</b> mediana dos últimos ${md.n} pedidos: <b>${seg(md.total_ms)}</b>
-        <span class="st">espera ${seg(md.espera_ms)} · áudio ${seg(md.transcricao_ms)} · subida do Claude ≈${seg(md.subida_ms)} · ferramentas ≈${seg(md.ferramentas_ms)} · modelo ${seg(md.api_ms)} · ${md.turnos} turnos. "Subida" é o processo do Claude Code antes de o modelo começar (Node + conexão com os MCPs); "ferramentas" é o tempo fora do modelo durante a execução. Os dois são aproximados.</span></div></div>` : '';
-      const avisoLogin = (b.claude_ok && !b.claude_logado)
-        ? `<div class="note" style="margin:0 0 12px">O Claude saiu da sua conta neste Mac.
-           <button class="btn ghost" style="margin-left:auto" onclick="btEntrar(this)">Entrar de novo</button></div>` : '';
-      w.innerHTML = `${avisoLogin}
-        <div class="status" style="margin-bottom:12px">
-          <div class="state ok"><span>Ligado${b.rodando ? ' · trabalhando agora' : ''}</span></div>
-          <div class="meta"><div><b>Grupo</b>${esc(b.grupo_nome || b.grupo_jid)}</div>
-          <div><b>Conta Claude</b>${esc(b.claude_email || (b.claude_logado ? 'conectada' : '—'))}</div>
-          <div><b>Teto</b>${b.teto_por_hora} pedidos/hora</div>
-          <div><b>Voz</b>${(b.transcritor || {}).pronto ? 'transcritor pronto (' + esc(b.transcritor.modelo) + ', ' + b.transcritor.pedidos + ' áudios)' : (b.transcritor || {}).subindo ? 'carregando o modelo…' : 'transcritor parado' + ((b.transcritor || {}).ultimo_err ? ' · ' + esc(b.transcritor.ultimo_err) : '')}</div></div>
-          <div class="spacer"></div>
-          <button class="btn danger" onclick="btDesligar()">Desligar</button>
-        </div>
-        <div id="bt-ponte" style="margin-bottom:12px"></div>
-        <div class="note" style="margin:0 0 12px;flex-wrap:wrap;gap:8px">
-          <div><b>Velocidade</b>
-            modelo
-            <select id="bt-modelo" onchange="btAjustar({modelo:this.value})">
-              <option value="" ${!b.modelo ? 'selected' : ''}>padrão (${esc(b.modelo_padrao)})</option>
-              <option value="sonnet" ${b.modelo === 'sonnet' ? 'selected' : ''}>sonnet (rápido)</option>
-              <option value="opus" ${b.modelo === 'opus' ? 'selected' : ''}>opus (mais lento)</option>
-            </select>
-            · modo rápido (só Zap + Beatitude, sem os outros MCPs da conta):
-            <button class="btn ghost" onclick="btAjustar({modo_rapido:${b.modo_rapido ? 'false' : 'true'}})">${b.modo_rapido ? 'ligado · desligar' : 'desligado · ligar'}</button>
-            <button class="btn ghost" onclick="btTestarRapido(this)">Testar modo rápido</button>
-            <span class="st">"pensa melhor" ou "com calma" no pedido usa o opus naquela vez. O teste roda um Claude de sondagem (~20 s) e diz quais MCPs ele enxerga no modo rápido; se a agenda e o Gmail não aparecerem, deixe desligado.</span>
-            <div id="bt-teste-rapido" class="st"></div>
-          </div>
-          <div><b>Executor</b>
-            pedido que precisa de arquivo e código roda sozinho neste computador:
-            <button class="btn ghost" onclick="btAjustar({executor:${b.executor && b.executor.ligado ? 'false' : 'true'}})">${b.executor && b.executor.ligado ? 'ligado · desligar' : 'desligado · ligar'}</button>
-            <span class="st">${b.executor && b.executor.ligado
-              ? (b.executor.sandbox
-                  ? `Sandbox disponível. Hoje: ${b.executor.hoje} de ${b.executor.teto_do_dia}${b.executor.rodando ? ' · rodando ' + esc(b.executor.rodando) : ''}${b.executor.fila ? ' · ' + b.executor.fila + ' na fila' : ''}. Cada pedido trabalha em ~/Beatitude/Pedidos e devolve o resultado ao grupo.`
-                  : `Sem sandbox neste computador (${esc(b.executor.motivo || '')}): o pedido segue como texto para colar numa conversa do Claude.`)
-              : 'Desligado, o pedido fora do alcance do mordomo vem como texto para colar numa conversa do Claude. Ligado, um segundo Claude Code faz o trabalho numa pasta isolada (terminal em sandbox, web e Chrome; não envia mensagem nem lê o WhatsApp).'}</span>
-          </div>
-          <div><b>Conectores</b>
-            o que o mordomo alcança da conta Claude desta pessoa:
-            ${(b.conectores || []).map(c => `<label style="margin-right:10px;white-space:nowrap"><input type="checkbox" class="bt-con" value="${esc(c.id)}" ${c.ligado ? 'checked' : ''} onchange="btConectores()"> ${esc(c.nome)}</label>`).join('')}
-            <span class="st">Só funciona o que estiver ligado também em claude.ai → Configurações → Conectores. Desmarcar tira o conector do mordomo e do prompt dele.</span>
-          </div>
-        </div>
-        ${resumo}
-        ${runs ? `<table><tr><th>Quando</th><th>Pedido</th><th>Resultado</th><th>Tempo</th></tr>${runs}</table>`
-               : '<div class="empty">Nenhum pedido ainda. Escreva "pendentes" no grupo.</div>'}`;
-      btLoadPonte();
-      return;
-    }
-
-    const g = await api('/api/panel/beatitude/grupos');
-    const grupos = g.grupos || [];
-    if (!btGrupoSel && grupos.length) btGrupoSel = grupos[0].jid;
-
-    // passo 1: Claude Code
-    let p1 = '';
-    if (!b.claude_ok) {
-      p1 = b.instalando ? 'Instalando… leva menos de um minuto.'
-        : `<button class="btn" onclick="btInstalar(this)">Instalar o Claude</button>
-           <span class="hint" style="margin-left:8px">o Claude Code, que o mordomo usa neste Mac; não precisa de Terminal</span>
-           ${b.erro_instalacao ? `<div class="flash err" style="margin-top:6px">${esc(b.erro_instalacao)}</div>` : ''}`;
-    }
-    // passo 2: conta
-    let p2 = '';
-    if (b.claude_ok && !b.claude_logado) {
-      if (b.login_ativo) {
-        p2 = `Abrimos o navegador. Entre na sua conta Claude e clique em <b>Autorizar</b>.
-          ${b.login_url ? ` Se o navegador não abriu, <a href="${esc(b.login_url)}" target="_blank" rel="noopener">abra a página de login</a>.` : ''}`;
-      } else {
-        p2 = `<button class="btn" onclick="btEntrar(this)" ${b.claude_ok ? '' : 'disabled'}>Entrar com a minha conta Claude</button>
-          <div class="hint" style="margin-top:6px">Use a conta com assinatura <b>Pro</b> ou <b>Max</b>. O plano grátis do Claude não inclui o Claude Code, e sem ele o mordomo não roda.</div>
-          ${b.login_erro ? `<div class="flash err" style="margin-top:6px">${esc(b.login_erro)}</div>` : ''}`;
-      }
-    }
-    $('bt-codigo-box').style.display = (b.login_ativo && b.login_codigo) ? 'block' : 'none';
-    // passo 3: grupo
-    let p3 = '';
-    if (!grupos.length) {
-      p3 = `<button class="btn" onclick="btCriarGrupo(this)">Criar o grupo Beatitude</button>
-        <span class="hint" style="margin-left:8px">um grupo só com você, no seu WhatsApp</span>
-        <div class="flash err" id="bt-grupo-erro" style="margin-top:6px"></div>`;
-    } else if (grupos.length > 1) {
-      p3 = `<select id="bt-grupo" onchange="btGrupoSel=this.value">${grupos.map(x =>
-        `<option value="${esc(x.jid)}" ${x.jid === btGrupoSel ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select>`;
-    }
-    const nomeGrupo = (grupos.find(x => x.jid === btGrupoSel) || {}).nome || '';
-    const pronto = b.claude_ok && b.claude_logado && grupos.length;
-
-    w.innerHTML = `
-      <p style="margin:0 0 6px;font-size:13.5px;color:var(--ink-2)">Desligado. Ligado, o seu Claude lê as suas conversas
-      <b>neste Mac</b> para preparar respostas e responde no grupo Beatitude. Para outra pessoa, só sai o rascunho
-      que você aprovar respondendo <b>envia</b> com o número. O Claude não tem como enviar nada sozinho.</p>
-      ${btPasso(1, b.claude_ok, 'Claude neste Mac', p1)}
-      ${btPasso(2, b.claude_ok && b.claude_logado, 'Sua conta Claude' + (b.claude_email ? ' · ' + esc(b.claude_email) : ''), p2)}
-      ${btPasso(3, grupos.length > 0, 'Grupo Beatitude' + (grupos.length === 1 ? ' · ' + esc(grupos[0].nome) : ''), p3 + (btGrupoCriado && grupos.length ? '<div class="hint" style="margin-top:6px">Grupo criado e conferido no WhatsApp. Ele já aparece no seu celular, com uma primeira mensagem.</div>' : ''))}
-      <div style="border-top:1px solid var(--hairline);padding-top:13px">
-        <label style="display:flex;gap:9px;align-items:flex-start;font-size:13.5px;color:var(--ink-2);margin-bottom:13px">
-          <input type="checkbox" id="bt-ok" style="width:auto;margin-top:3px" ${btConsent ? 'checked' : ''} onchange="btConsent=this.checked">
-          <span>Entendo que o Claude vai ler minhas conversas do WhatsApp neste Mac quando eu pedir pelo grupo,
-          e que nada é enviado em meu nome sem eu responder "envia".</span></label>
-        <div class="actions"><button class="btn" onclick="btLigar(this, '${esc(nomeGrupo)}')" ${pronto ? '' : 'disabled'}>Ligar o Beatitude</button>
-          <span class="flash" id="bt-flash"></span></div>
-      </div>`;
-  } catch (e) {
-    if (btPedido) btMostrar(true);
-    w.innerHTML = `<div class="empty">Não consegui ler o estado do módulo: ${esc(e.message)}</div>`;
-  }
+/* ---------- desinstalar (desinstalar.go) ---------- */
+async function desCarregar() {
+  const el = $('des-corpo');
+  let e;
+  try { e = await api('/api/panel/desinstalar'); } catch (err) { el.textContent = 'Não consegui consultar: ' + (err.message || err); return; }
+  if (!e.pode) { el.innerHTML = `<div class="note" style="margin:0">${esc(e.motivo || '')}</div>`; return; }
+  el.innerHTML = `<p style="margin:0 0 8px">Isto tira o Lumnia Zap deste computador:</p>
+    <ul style="margin:0 0 10px;padding-left:20px;font-size:13.5px;color:var(--ink-2)">
+      <li>desconecta este computador do WhatsApp (as conversas continuam no celular);</li>
+      <li>tira o Lumnia Zap do Claude e do Codex, sem mexer no resto da configuração deles;</li>
+      <li>para de abrir sozinho ao ligar o computador e apaga o atalho;</li>
+      <li>apaga a pasta da instalação, com as conversas guardadas aqui e os agendamentos.</li>
+    </ul>
+    <p style="margin:0 0 10px;font-size:13.5px">Para usar de novo depois, é só instalar outra vez e ler o QR code.</p>
+    <label style="display:flex;gap:8px;align-items:center;font-size:13.5px;margin-bottom:10px">
+      <input type="checkbox" id="des-ok" onchange="$('des-btn').disabled = !this.checked"> Entendi, quero desinstalar</label>
+    <div class="actions"><button class="btn danger" id="des-btn" disabled onclick="desExecutar(this)">Desinstalar agora</button></div>
+    <div id="des-msg" style="margin-top:8px;font-size:13.5px"></div>`;
 }
-/* ligação com o app Beatitude (beatitude_ponte.go) */
-async function btLoadPonte() {
-  const el = $('bt-ponte');
-  if (!el || (document.activeElement && document.activeElement.id === 'bt-token')) return;
-  try {
-    const p = await api('/api/panel/beatitude/ponte');
-    if (p.pareado) {
-      const quando = (p.visto_em && !String(p.visto_em).startsWith('0001'))
-        ? new Date(p.visto_em).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' }) : '—';
-      el.innerHTML = `<div class="status"><div class="state ok"><span>Ligado ao app Beatitude</span></div>
-        <div class="meta"><div><b>Último contato</b>${esc(quando)}</div>
-        ${p.ultimo_erro ? `<div><b>Último erro</b>${esc(p.ultimo_erro)}</div>` : ''}</div>
-        <div class="spacer"></div><button class="btn ghost" onclick="btDesparear()">Desligar do app</button></div>`;
-    } else {
-      el.innerHTML = `<div class="note" style="margin:0 0 8px">Para o app Beatitude mandar o brief ao grupo, saber quem do seu círculo espera resposta
-        e enviar o que você aprovar com <b>sim N</b>, ligue este Mac ao app. No app, em <b>Instalar → WhatsApp</b>, toque em
-        <b>Ligar o Lumnia Zap a este Beatitude</b> e cole aqui o código que aparecer.</div>
-        <div class="actions"><input id="bt-token" placeholder="bz_…" autocomplete="off" style="flex:1;min-width:220px">
-        <button class="btn" onclick="btParear(this)">Ligar ao app</button><span class="flash" id="bt-ponte-flash"></span></div>`;
-    }
-  } catch (e) {}
-}
-async function btParear(btn) {
-  const t = ($('bt-token').value || '').trim(); const f = $('bt-ponte-flash');
-  if (!t) { f.className = 'flash err'; f.textContent = 'Cole o código do app.'; return; }
+async function desExecutar(btn) {
+  if (!confirm('Desinstalar o Lumnia Zap deste computador?\n\nIsto não tem volta: as conversas guardadas aqui e os agendamentos serão apagados.')) return;
   btn.disabled = true;
-  try { await btPost('/api/panel/beatitude/parear', { token: t }); $('bt-token').value = ''; $('bt-token').blur(); btLoadPonte(); }
-  catch (e) { f.className = 'flash err'; f.textContent = e.message; btn.disabled = false; }
-}
-async function btDesparear() {
-  try { await btPost('/api/panel/beatitude/desparear'); } catch (e) {}
-  btLoadPonte();
-}
-async function btAjustar(ajustes) {
-  try { await btPost('/api/panel/beatitude/ajustes', ajustes); } catch (e) { alert(e.message || e); }
-  loadBeatitude();
-}
-function btConectores() {
-  const ids = Array.from(document.querySelectorAll('.bt-con')).filter(x => x.checked).map(x => x.value);
-  btAjustar({conectores: ids});
-}
-async function btTestarRapido(btn) {
-  const out = $('bt-teste-rapido');
-  btn.disabled = true; out.textContent = 'sondando… (até 1 min)';
+  $('des-msg').textContent = 'Desinstalando…';
   try {
-    const r = await btPost('/api/panel/beatitude/testar-rapido');
-    const seg = ms => (ms/1000).toFixed(1) + ' s';
-    out.innerHTML = `Claude enxergou: <b>${esc(r.servidores || '(nada)')}</b> · processo ${seg(r.claude_ms)} · subida ≈${seg(r.subida_ms)} · ` +
-      (r.tem_zap ? 'Zap ✓' : 'Zap ✗') + ' · ' + (r.tem_beatitude ? 'Beatitude ✓' : 'Beatitude ✗ (rode no Terminal: claude mcp add --transport http --scope user beatitude https://beatitude.ai/mcp e autentique)') +
-      ' · ' + (r.tem_google || r.tem_microsoft
-        ? [r.tem_google ? 'Google ✓' : '', r.tem_microsoft ? 'Microsoft ✓' : ''].filter(Boolean).join(' · ')
-        : 'Google ✗ · Microsoft ✗ (agenda e e-mail não entram no modo rápido)') + (r.erro ? ' · erro: ' + esc(r.erro) : '');
-  } catch (e) { out.textContent = 'falhou: ' + (e.message || e); }
-  btn.disabled = false;
-}
-async function btInstalar(btn) { btn.disabled = true; try { await btPost('/api/panel/beatitude/instalar-claude'); } catch (e) {} btPoll = true; setTimeout(loadBeatitude, 800); }
-async function btEntrar(btn) { btn.disabled = true; try { await btPost('/api/panel/beatitude/entrar'); } catch (e) {} btPoll = true; setTimeout(loadBeatitude, 1500); }
-async function btEnviarCodigo() {
-  const c = $('bt-codigo').value.trim(); if (!c) return;
-  try { await btPost('/api/panel/beatitude/codigo', { codigo: c }); $('bt-codigo').value = ''; } catch (e) {}
-  setTimeout(loadBeatitude, 2000);
-}
-let btGrupoCriado = false;
-async function btCriarGrupo(btn) {
-  btn.disabled = true;
-  try {
-    const r = await btPost('/api/panel/beatitude/criar-grupo');
-    if (r.ok) { btGrupoSel = r.grupo_jid; btGrupoCriado = true; loadBeatitude(); return; }
-    $('bt-grupo-erro').textContent = 'Não deu para criar daqui (' + r.erro + '). Crie no celular um grupo só com você chamado Beatitude e mande uma mensagem nele.';
-  } catch (e) { $('bt-grupo-erro').textContent = e.message; }
-  btn.disabled = false;
-}
-async function btLigar(btn, nome) {
-  const f = $('bt-flash');
-  if (!btConsent) { f.className = 'flash err'; f.textContent = 'Marque a confirmação.'; return; }
-  btn.disabled = true;
-  try {
-    await btPost('/api/panel/beatitude/ligar', { grupo_jid: btGrupoSel, grupo_nome: nome || 'Beatitude', consinto: true });
-    loadBeatitude();
-  } catch (e) { f.className = 'flash err'; f.textContent = e.message; btn.disabled = false; }
-}
-async function btDesligar() {
-  try { await btPost('/api/panel/beatitude/desligar'); } catch (e) {}
-  loadBeatitude();
+    const r = await api('/api/panel/desinstalar', { method: 'POST', headers: PAINEL_HDR, body: JSON.stringify({ confirmo: true }) });
+    if (!r.ok) { $('des-msg').textContent = r.erro || 'Não deu certo.'; btn.disabled = false; return; }
+  } catch (err) { $('des-msg').textContent = 'Não deu certo: ' + (err.message || err); btn.disabled = false; return; }
+  document.querySelector('.wrap, body > div').innerHTML = `<div class="card"><h2>Lumnia Zap desinstalado</h2>
+    <p>Feche o Claude (Cmd+Q no Mac, ou Sair no Windows) e abra de novo para ele esquecer o Lumnia Zap.</p>
+    <p style="color:var(--ink-2)">Pode fechar esta página. Se o computador ainda aparecer em WhatsApp → Aparelhos conectados, remova por lá.</p></div>`;
 }
 
 /* ---------- início ---------- */
@@ -1051,14 +848,6 @@ function tickClock() {
   refreshStatus(); setInterval(refreshStatus, 5000);
   refreshStats();  setInterval(refreshStats, 30000);
   loadSchedules(); setInterval(loadSchedules, 60000);
-  if (btDisponivel) {
-    loadBeatitude().then(() => { if (btPedidoNaURL) $('beatitude').scrollIntoView(); });
-    setInterval(() => { if (btPoll) loadBeatitude(); }, 2500);
-    setInterval(() => { if (!btPoll) loadBeatitude(); }, 15000);
-  } else {
-    $('beatitude').remove();
-    $('bt-link').remove();
-  }
 })();
 </script>
 </body>

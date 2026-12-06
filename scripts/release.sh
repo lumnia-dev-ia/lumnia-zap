@@ -230,10 +230,11 @@ rm -f "$DIST/bridge-notarize.zip" "$DIST/app-notarize.zip"
 echo "     verificação final:"
 spctl --assess --type execute --verbose=2 "$BUNDLE" 2>&1 | sed 's/^/       /'
 spctl --assess --type execute --verbose=2 "$BUNDLE/Contents/Helpers/Lumnia Zap.app" 2>&1 | sed 's/^/       /'
-# a ponte precisa sair com o modulo Beatitude (a 1.0.3 saiu sem)
-grep -aq "api/panel/beatitude" "$DIST/whatsapp-bridge" \
-  || falhar "a ponte compilada não tem o módulo Beatitude"
-echo "       módulo Beatitude presente na ponte"
+# desde a 1.2 a ponte e so WhatsApp <-> Claude: nada do modulo antigo
+if grep -aq "api/panel/beatitude" "$DIST/whatsapp-bridge"; then
+  falhar "a ponte compilada ainda tem rotas do módulo antigo"
+fi
+echo "       ponte sem o módulo antigo"
 xcrun stapler validate "$BUNDLE" 2>&1 | sed 's/^/       /'
 
 # ----------------------------------------------------------------- 4. pacotes

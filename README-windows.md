@@ -70,11 +70,6 @@ execução: *Mais informações* → *Executar assim mesmo*.
   Agendada (ou, se a política do PC bloquear, um atalho na pasta Inicializar);
   log em `%LOCALAPPDATA%\LumniaZap\logs\bridge.log`.
 
-## Beatitude
-
-O módulo Beatitude é só macOS e Linux. No Windows a ponte não o inicia e o
-painel não o mostra.
-
 ## Diagnóstico
 
 - Painel: `http://localhost:8080` (só responde no próprio PC). O cartão

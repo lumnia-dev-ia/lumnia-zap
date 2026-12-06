@@ -8,7 +8,7 @@ package main
 // O que faz: le e cria compromissos no calendario do iPhone da pessoa,
 // falando CalDAV com o iCloud (caldav.icloud.com) com uma SENHA ESPECIFICA
 // DE APP que ela gera na conta Apple. Nada de EventKit: um codigo so para
-// Mac e Linux.
+// Mac e Windows.
 //
 // Quem nao configurou nao percebe: sem store/apple.json nao ha ferramenta
 // no MCP, nao ha link no painel e nenhuma chamada sai para a Apple.
@@ -17,7 +17,7 @@ package main
 //   - so agenda: o cliente fala apenas com o calendar-home-set do CalDAV;
 //     nao ha IMAP nem CardDAV neste binario, a senha nao vai a mais nada;
 //   - so leitura, salvo agendaCriar; nao existe editar nem apagar, nem do
-//     que o proprio Beatitude criou;
+//     que o proprio Zap criou;
 //   - criar com convidados nao existe na v1 (no iCloud, gravar com ATTENDEE
 //     ja dispara o convite): a chamada e recusada com erro claro;
 //   - escreve so no calendario principal ou num calendario marcado "ler"
@@ -58,8 +58,11 @@ const (
 	agendaMaxBusca    = 50
 	agendaMaxLivres   = 30
 	agendaTimeoutHTTP = 40 * time.Second
-	agendaUIDPrefixo  = "beatitude-"
-	agendaUserAgent   = "LumniaZap/agenda (CalDAV)"
+	agendaUIDPrefixo  = "lumniazap-"
+	// agendaUIDPrefixoAntigo: compromissos criados antes da 1.2. Continuam
+	// reconhecidos como do Zap ao listar.
+	agendaUIDPrefixoAntigo = "beatitude-"
+	agendaUserAgent        = "LumniaZap/agenda (CalDAV)"
 
 	agendaEstadoNao   = "nao"
 	agendaEstadoOK    = "conectada"
@@ -90,20 +93,43 @@ type agendaConfig struct {
 // agendaEvento e o que sai para o MCP e para a ponte. Datas em RFC 3339 no
 // fuso da maquina; "quando" e a forma legivel ("qui 16/10 14:00–15:00").
 type agendaEvento struct {
-	UID        string   `json:"uid"`
-	Titulo     string   `json:"titulo"`
-	Inicio     string   `json:"inicio"`
-	Fim        string   `json:"fim"`
-	Quando     string   `json:"quando"`
-	DiaInteiro bool     `json:"dia_inteiro"`
-	Calendario string   `json:"calendario"`
-	Local      string   `json:"local,omitempty"`
-	Convidados []string `json:"convidados,omitempty"`
-	Notas      string   `json:"notas,omitempty"`
-	Beatitude  bool     `json:"criado_pelo_beatitude"`
-	Livre      bool     `json:"-"` // TRANSP:TRANSPARENT (nao ocupa a pessoa)
+	UID           string   `json:"uid"`
+	Titulo        string   `json:"titulo"`
+	Inicio        string   `json:"inicio"`
+	Fim           string   `json:"fim"`
+	Quando        string   `json:"quando"`
+	DiaInteiro    bool     `json:"dia_inteiro"`
+	Calendario    string   `json:"calendario"`
+	Local         string   `json:"local,omitempty"`
+	Convidados    []string `json:"convidados,omitempty"`
+	Notas         string   `json:"notas,omitempty"`
+	CriadoPeloZap bool     `json:"criado_pelo_zap"`
+	Livre         bool     `json:"-"` // TRANSP:TRANSPARENT (nao ocupa a pessoa)
 
 	inicio, fim time.Time
+}
+
+// agendaUIDDoZap diz se o UID foi gerado pelo Zap (prefixo atual ou o de
+// antes da 1.2).
+func agendaUIDDoZap(uid string) bool {
+	return strings.HasPrefix(uid, agendaUIDPrefixo) || strings.HasPrefix(uid, agendaUIDPrefixoAntigo)
+}
+
+// UnmarshalJSON aceita também o nome antigo do campo (criado_pelo_beatitude,
+// até a 1.1.7).
+func (e *agendaEvento) UnmarshalJSON(b []byte) error {
+	type semMetodo agendaEvento
+	aux := struct {
+		*semMetodo
+		Antigo *bool `json:"criado_pelo_beatitude"`
+	}{semMetodo: (*semMetodo)(e)}
+	if err := json.Unmarshal(b, &aux); err != nil {
+		return err
+	}
+	if aux.Antigo != nil && *aux.Antigo {
+		e.CriadoPeloZap = true
+	}
+	return nil
 }
 
 type agendaJanelaLivre struct {
@@ -151,7 +177,7 @@ var agenda struct {
 	mu      sync.Mutex
 	cfg     agendaConfig
 	cache   map[string]agendaCacheItem
-	criados map[string]bool // uid -> criado pelo Beatitude
+	criados map[string]bool // uid -> criado pelo Zap
 }
 
 // ------------------------------------------------------------ configuracao
@@ -676,7 +702,7 @@ func agendaEventoDoComponente(comp *ical.Component, calendario string, loc *time
 		DiaInteiro: diaInteiro,
 		Calendario: calendario,
 		Local:      strings.TrimSpace(local),
-		Notas:      beatitudeCurto(strings.TrimSpace(notas), 160),
+		Notas:      curto(strings.TrimSpace(notas), 160),
 		Livre:      strings.EqualFold(transp, "TRANSPARENT"),
 		inicio:     inicio,
 		fim:        fim,
@@ -694,7 +720,7 @@ func agendaEventoDoComponente(comp *ical.Component, calendario string, loc *time
 		}
 	}
 	agenda.mu.Lock()
-	ev.Beatitude = strings.HasPrefix(uid, agendaUIDPrefixo) || agenda.criados[uid]
+	ev.CriadoPeloZap = agendaUIDDoZap(uid) || agenda.criados[uid]
 	agenda.mu.Unlock()
 	ev.Inicio = inicio.Format(time.RFC3339)
 	ev.Fim = fim.Format(time.RFC3339)
@@ -764,14 +790,14 @@ func agendaAcharCalendario(cals []agendaCalendario, ref string) *agendaCalendari
 	if ref == "" {
 		return nil
 	}
-	chave := strings.ToLower(ponteSemAcento(ref))
+	chave := strings.ToLower(semAcento(ref))
 	for i := range cals {
-		if cals[i].URL == ref || strings.ToLower(ponteSemAcento(cals[i].Nome)) == chave {
+		if cals[i].URL == ref || strings.ToLower(semAcento(cals[i].Nome)) == chave {
 			return &cals[i]
 		}
 	}
 	for i := range cals {
-		if strings.Contains(strings.ToLower(ponteSemAcento(cals[i].Nome)), chave) {
+		if strings.Contains(strings.ToLower(semAcento(cals[i].Nome)), chave) {
 			return &cals[i]
 		}
 	}
@@ -848,7 +874,7 @@ func agendaListar(ctx context.Context, de, ate time.Time, calendario string) ([]
 }
 
 func agendaBuscar(ctx context.Context, texto string, de, ate time.Time) ([]agendaEvento, error) {
-	chave := strings.ToLower(ponteSemAcento(strings.TrimSpace(texto)))
+	chave := strings.ToLower(semAcento(strings.TrimSpace(texto)))
 	if chave == "" {
 		return nil, errors.New("diga o que procurar")
 	}
@@ -858,7 +884,7 @@ func agendaBuscar(ctx context.Context, texto string, de, ate time.Time) ([]agend
 	}
 	var out []agendaEvento
 	for _, ev := range todos {
-		alvo := strings.ToLower(ponteSemAcento(ev.Titulo + " " + ev.Local + " " + ev.Notas + " " + strings.Join(ev.Convidados, " ")))
+		alvo := strings.ToLower(semAcento(ev.Titulo + " " + ev.Local + " " + ev.Notas + " " + strings.Join(ev.Convidados, " ")))
 		if strings.Contains(alvo, chave) {
 			out = append(out, ev)
 			if len(out) >= agendaMaxBusca {
@@ -1039,7 +1065,7 @@ func agendaCriar(ctx context.Context, p agendaPedidoCriar) (*agendaEvento, error
 			return nil, fmt.Errorf("calendário %q não encontrado", p.Calendario)
 		}
 		if !alvo.Ler {
-			return nil, fmt.Errorf("o calendário %q está desligado para o Beatitude", alvo.Nome)
+			return nil, fmt.Errorf("o calendário %q está desligado para o Lumnia Zap", alvo.Nome)
 		}
 	} else {
 		for i := range cals {
@@ -1076,7 +1102,7 @@ func agendaCriar(ctx context.Context, p agendaPedidoCriar) (*agendaEvento, error
 		return nil, err
 	}
 	if st != http.StatusCreated && st != http.StatusNoContent && st != http.StatusOK {
-		err := fmt.Errorf("a Apple não aceitou o compromisso (HTTP %d: %s)", st, beatitudeCurto(strings.TrimSpace(string(b)), 160))
+		err := fmt.Errorf("a Apple não aceitou o compromisso (HTTP %d: %s)", st, curto(strings.TrimSpace(string(b)), 160))
 		return nil, err
 	}
 	agenda.mu.Lock()
@@ -1088,10 +1114,9 @@ func agendaCriar(ctx context.Context, p agendaPedidoCriar) (*agendaEvento, error
 	if panel.logger != nil {
 		panel.logger.Infof("Agenda da Apple: compromisso criado em %q (%s)", alvo.Nome, agendaQuando(inicio, fim, p.DiaInteiro))
 	}
-	ponteAgendaDepois() // o brief ve o compromisso novo no proximo ciclo da ponte
 	ev := &agendaEvento{
 		UID: uid, Titulo: strings.TrimSpace(p.Titulo), DiaInteiro: p.DiaInteiro, Calendario: alvo.Nome,
-		Local: strings.TrimSpace(p.Local), Notas: beatitudeCurto(strings.TrimSpace(p.Notas), 160), Beatitude: true,
+		Local: strings.TrimSpace(p.Local), Notas: curto(strings.TrimSpace(p.Notas), 160), CriadoPeloZap: true,
 		Inicio: inicio.Format(time.RFC3339), Fim: fim.Format(time.RFC3339), Quando: agendaQuando(inicio, fim, p.DiaInteiro),
 		inicio: inicio, fim: fim,
 	}

@@ -16,8 +16,8 @@ package main
 //     está em uso. Nunca desce: a compilada é o piso. Falhou a leitura, segue
 //     com a que tem. Assim a próxima aposentadoria encontra a ponte já em dia.
 //  2. No 405, o painel mostra que o WhatsApp recusou a versão (e que NÃO é
-//     para ler o QR de novo), avisa o suporte pelo servidor do Beatitude quando
-//     a máquina está pareada a ele, e tenta de novo em 5 s, 1 min, 5 min,
+//     para ler o QR de novo), deixa a linha para o suporte no log depois de
+//     1 h, e tenta de novo em 5 s, 1 min, 5 min,
 //     15 min, 30 min e depois a cada 30 min. Reconecta na mesma sessão assim
 //     que houver revisão mais nova que a recusada; sem QR.
 //  3. LUMNIA_WA_VERSAO=2.3000.N força uma revisão (suporte). Vale mesmo abaixo
@@ -91,7 +91,7 @@ var (
 		c := panel.client
 		return c != nil && c.IsConnected() && c.IsLoggedIn()
 	}
-	waAvisarSuporte = waAvisarSuporteBeatitude
+	waAvisarSuporte = waAvisarSuporteLog
 	waAgora         = time.Now
 )
 
@@ -300,27 +300,12 @@ func waAvisarSeDemorou() {
 	go waAvisarSuporte(recusada, desde)
 }
 
-// waAvisarSuporteBeatitude usa o mesmo /api/ponte/alerta do verificador da
-// nuvem. Só funciona onde a ponte está pareada ao Beatitude (Mac e Linux).
-func waAvisarSuporteBeatitude(recusada store.WAVersionContainer, desde time.Time) {
-	if !beatitudeDisponivel() || !pontePareado() {
-		return
-	}
-	host, _ := os.Hostname()
-	corpo := map[string]interface{}{
-		"maquina": fmt.Sprintf("Lumnia Zap no %s (%s)", maquina(), host),
-		"versao":  versaoPonte(),
-		"itens": []map[string]string{{
-			"peca":   "WhatsApp",
-			"estado": "versão recusada (405) desde " + desde.In(panelLoc).Format("02/01 15:04"),
-			"fazer": beatitudeCurto("O WhatsApp recusou a versão "+recusada.String()+
-				" e a ponte ainda não achou uma mais nova. Não ler o QR: a sessão está salva. "+
-				"Se passar de 1 h, publicar o Zap com a whatsmeow atual (doc 15).", 300),
-		}},
-	}
-	if st, err := ponteChamar("/api/ponte/alerta", corpo, nil); err != nil || st >= 300 {
-		waAviso("Aviso de 405 ao suporte não saiu (%d, %v)", st, err)
-	}
+// waAvisarSuporteLog deixa no log, depois de 1 h de 405, a linha que o
+// suporte procura no diagnóstico. O painel já mostra o mesmo à pessoa.
+func waAvisarSuporteLog(recusada store.WAVersionContainer, desde time.Time) {
+	waAviso("WhatsApp recusa a versão %s desde %s e a ponte ainda não achou uma mais nova. "+
+		"Não ler o QR: a sessão está salva. Publicar o Zap com a whatsmeow atual (doc 15).",
+		recusada.String(), desde.In(panelLoc).Format("02/01 15:04"))
 }
 
 // waVersaoStatus entra no /api/panel/status.

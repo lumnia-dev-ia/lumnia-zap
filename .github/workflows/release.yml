@@ -19,9 +19,6 @@
 # (Settings → Secrets and variables → Actions → Variables), depois de cadastrar
 # os segredos. Sem ela, uma tag criada pelo release.sh ou pelo workflow do
 # Windows não dispara este workflow (16-11: disparou e falhou sem segredos).
-#
-# Linux não aparece aqui: as máquinas da nuvem compilam do código e se
-# atualizam pela branch (scripts/nuvem/atualizar.sh).
 
 name: Release
 

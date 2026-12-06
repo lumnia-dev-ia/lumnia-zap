@@ -61,12 +61,12 @@ class TestSinal(unittest.TestCase):
         self.assertEqual(list(inspect.signature(emb).parameters), ["a", "b"])
         self.assertEqual(emb.__doc__, "doc")
 
-    def test_cliente_marcado_pelo_mordomo(self):
-        os.environ["LUMNIA_ZAP_CLIENTE"] = "beatitude"
+    def test_cliente_marcado_pelo_ambiente(self):
+        os.environ["LUMNIA_ZAP_CLIENTE"] = "rotina"
         try:
-            self.assertEqual(sinal.cliente(None), "beatitude")
+            self.assertEqual(sinal.cliente(None), "rotina")
             c = sinal.sinalizar("x", [], self.db, agora=500.0, enviar=lambda _: None, quem=sinal.cliente(None))
-            self.assertEqual(c["cliente"], "beatitude")
+            self.assertEqual(c["cliente"], "rotina")
         finally:
             del os.environ["LUMNIA_ZAP_CLIENTE"]
         self.assertEqual(sinal.cliente(None), "")  # sem contexto MCP: vazio, sem erro

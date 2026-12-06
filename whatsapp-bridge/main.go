@@ -484,15 +484,11 @@ func sendWhatsAppMessage(client *whatsmeow.Client, recipient string, message str
 
 	// O WhatsApp nao devolve como evento o que este mesmo aparelho enviou.
 	// Sem gravar aqui, a conversa no banco local fica sem a mensagem: o
-	// mordomo "nao acha" o que a ponte mandou e a conversa continua parecendo
+	// Claude "nao acha" o que a ponte mandou e a conversa continua parecendo
 	// pendente (10-11, caso da Marina).
 	if mediaPath == "" {
 		gravarEnviada(client, recipientJID, resp.ID, message, resp.Timestamp)
 	}
-	// O que a ponte manda com "#bea" no texto nunca vira marca (beatitude_marcas.go).
-	marcaAnotarEnvioDaPonte(resp.ID, message, resp.Timestamp)
-	// O que a ponte manda nunca conta como "você escreveu" numa delegada.
-	delegadaAnotarEnvio(recipientJID.String(), resp.ID)
 
 	return true, fmt.Sprintf("Message sent to %s", recipient)
 }
@@ -991,11 +987,6 @@ func main() {
 		case *events.Message:
 			// Process regular messages
 			handleMessage(client, messageStore, v, logger)
-			if beatitudeDisponivel() {
-				beatitudeOnMessage(v)  // modulo Beatitude (beatitude.go); sai cedo se desligado
-				beatitudeOnMarca(v)    // "#bea" em outra conversa (beatitude_marcas.go)
-				beatitudeOnDelegada(v) // conversa delegada (beatitude_delegadas.go)
-			}
 			if !v.Info.IsFromMe {
 				panelNoteReceived()
 			}
@@ -1008,9 +999,6 @@ func main() {
 			logger.Infof("Connected to WhatsApp")
 			waVersaoConectou() // limpa um 405 em aberto (versao_whatsapp.go)
 			lidBackfillOnce.Do(func() { go backfillLIDChatNames(client, messageStore, logger) })
-			if beatitudeDisponivel() {
-				marcasAoConectar() // avisa marcas #bea de hoje sem tratar; não processa (beatitude_marcas.go)
-			}
 
 		case *events.ClientOutdated:
 			// 405: o WhatsApp aposentou a revisão em uso. A whatsmeow não
@@ -1036,10 +1024,8 @@ func main() {
 	// Rotas e agendador do painel (panel.go) — registradas no mesmo mux
 	registerPanelRoutes()
 	startPanelScheduler()
-	if beatitudeDisponivel() { // Beatitude: só Mac e Linux (plataforma.go)
-		initBeatitude()
-		registerBeatitudeRoutes()
-	}
+	// Aviso a quem usava o módulo antigo (aviso_migracao.go)
+	initAvisoMigracao()
 	// Agenda da Apple (agenda_apple.go): inerte sem store/apple.json
 	initAgendaApple()
 	registerAgendaRoutes()

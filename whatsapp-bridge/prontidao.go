@@ -66,15 +66,6 @@ func prontidaoItens(agora bool) []prontidaoItem {
 		prontidaoSemEncerramentoAutomatico(),
 		prontidaoSemRepouso(),
 	}
-	// Claude e Chrome abertos (zelador.go): só contam com o mordomo ligado
-	if zeladorLigado() {
-		for _, a := range zeladorApps {
-			prontidaoCache.itens = append(prontidaoCache.itens, prontidaoAppAberto(a))
-		}
-	}
-	if ligado, _, _ := beatitudeExecutorConfig(); ligado { // executor do bastão: só conta se a máquina o ligou
-		prontidaoCache.itens = append(prontidaoCache.itens, prontidaoExecutor())
-	}
 	prontidaoCache.itens = append(prontidaoCache.itens, prontidaoFileVault(), prontidaoEntradaAutomatica())
 	prontidaoCache.em = time.Now()
 	return prontidaoCache.itens
@@ -99,14 +90,6 @@ func prontidaoResumo() map[string]interface{} {
 		"ok":    prontidaoTudoOK(itens),
 		"itens": itens,
 	}
-}
-
-// prontidaoInvalidar faz a próxima leitura conferir de novo (o zelador
-// acabou de mexer nos apps).
-func prontidaoInvalidar() {
-	prontidaoCache.mu.Lock()
-	prontidaoCache.em = time.Time{}
-	prontidaoCache.mu.Unlock()
 }
 
 // prontidaoEstado e o que a ponte manda no sinal de vida (campo `estado`,
@@ -227,25 +210,6 @@ func prontidaoSemRepouso() prontidaoItem {
 	default:
 		c.Visto = fmt.Sprintf("entra em repouso após %d min", minutos)
 		c.Fazer = "Dormindo, a ponte não recebe nem manda nada. No Terminal: sudo pmset -a sleep 0 (pede a senha de administrador)."
-	}
-	return c
-}
-
-func prontidaoAppAberto(a zeladorApp) prontidaoItem {
-	c := prontidaoItem{Chave: a.Chave + "_aberto", Nome: a.Nome + " aberto"}
-	switch {
-	case !zeladorInstalado(a):
-		c.Visto = "não instalado"
-		if a.Chave == "claude" {
-			c.Fazer = "Instale o Claude (claude.ai/download) e entre com a sua conta. É por ele que uma conversa do Claude liga este " + maquina() + "."
-		} else {
-			c.Fazer = "Instale o Google Chrome e a extensão Claude in Chrome, entrando com a sua conta. É o navegador das tarefas aprovadas no grupo."
-		}
-	case zeladorAberto(a.Processo):
-		c.OK, c.Visto = true, "aberto"
-	default:
-		c.Visto = "fechado"
-		c.Fazer = "A ponte tenta abrir sozinha a cada 5 minutos. Se continuar fechado, abra o " + a.Nome + " e deixe aberto (pode minimizar)."
 	}
 	return c
 }

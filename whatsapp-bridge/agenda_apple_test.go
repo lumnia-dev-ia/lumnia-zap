@@ -149,7 +149,7 @@ func TestAgendaEventosDoICS(t *testing.T) {
 	if len(r.Convidados) != 2 || r.Convidados[0] != "Lisiane" || r.Convidados[1] != "fausto@example.com" {
 		t.Errorf("convidados: %v", r.Convidados)
 	}
-	if r.Local != "Sala 2" || r.Notas != "Pauta: números do mês" || r.Beatitude {
+	if r.Local != "Sala 2" || r.Notas != "Pauta: números do mês" || r.CriadoPeloZap {
 		t.Errorf("campos: %+v", r)
 	}
 	a := evs[1]
@@ -157,7 +157,7 @@ func TestAgendaEventosDoICS(t *testing.T) {
 		t.Errorf("aniversário: %+v", a)
 	}
 	b := evs[2]
-	if !b.Beatitude || b.Fim != "2026-10-17T13:30:00-03:00" || b.Quando != "sáb 17/10 12:00–13:30" {
+	if !b.CriadoPeloZap || b.Fim != "2026-10-17T13:30:00-03:00" || b.Quando != "sáb 17/10 12:00–13:30" {
 		t.Errorf("almoço: %+v", b)
 	}
 }
@@ -233,7 +233,7 @@ func TestAgendaLivre(t *testing.T) {
 func TestAgendaMontarICS(t *testing.T) {
 	loc := agendaTestLoc(t)
 	ini := time.Date(2026, 10, 20, 12, 0, 0, 0, loc)
-	ics, err := agendaMontarICS("beatitude-0102", agendaPedidoCriar{
+	ics, err := agendaMontarICS("lumniazap-0102", agendaPedidoCriar{
 		Titulo: "Almoço com o Fausto", Local: "Figueira", Notas: "levar o contrato", AlertaMin: 30,
 		Convidados: []string{"ignorado@example.com"}, // montar nunca grava ATTENDEE
 	}, ini, ini.Add(90*time.Minute))
@@ -241,7 +241,7 @@ func TestAgendaMontarICS(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, linha := range []string{
-		"BEGIN:VEVENT", "UID:beatitude-0102", "SUMMARY:Almoço com o Fausto", "DTSTART:20261020T150000Z",
+		"BEGIN:VEVENT", "UID:lumniazap-0102", "SUMMARY:Almoço com o Fausto", "DTSTART:20261020T150000Z",
 		"DTEND:20261020T163000Z", "LOCATION:Figueira", "DESCRIPTION:levar o contrato", "BEGIN:VALARM", "TRIGGER:-PT30M",
 	} {
 		if !strings.Contains(ics, linha) {
@@ -252,7 +252,7 @@ func TestAgendaMontarICS(t *testing.T) {
 		t.Error("ATTENDEE nunca pode sair da ponte")
 	}
 	// dia inteiro
-	ics, err = agendaMontarICS("beatitude-0103", agendaPedidoCriar{Titulo: "Viagem", DiaInteiro: true}, ini, ini.AddDate(0, 0, 2))
+	ics, err = agendaMontarICS("lumniazap-0103", agendaPedidoCriar{Titulo: "Viagem", DiaInteiro: true}, ini, ini.AddDate(0, 0, 2))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -411,10 +411,10 @@ func TestAgendaFluxoCompleto(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !ev.Beatitude || ev.Calendario != "Pessoal" || ev.Quando != "ter 20/10 10:00–10:45" || !strings.HasPrefix(ev.UID, agendaUIDPrefixo) {
+	if !ev.CriadoPeloZap || ev.Calendario != "Pessoal" || ev.Quando != "ter 20/10 10:00–10:45" || !strings.HasPrefix(ev.UID, agendaUIDPrefixo) {
 		t.Errorf("criado: %+v", ev)
 	}
-	if len(*puts) != 1 || !strings.HasPrefix((*puts)[0], "/p42/123456/calendars/home/beatitude-") || !strings.Contains((*puts)[0], "DTSTART:20261020T130000Z") {
+	if len(*puts) != 1 || !strings.HasPrefix((*puts)[0], "/p42/123456/calendars/home/lumniazap-") || !strings.Contains((*puts)[0], "DTSTART:20261020T130000Z") {
 		t.Errorf("PUT: %v", *puts)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "store", "apple_criados.json")); !strings.Contains(string(b), ev.UID) {
@@ -430,107 +430,20 @@ func TestAgendaFluxoCompleto(t *testing.T) {
 	}
 }
 
-func TestPonteAgendaCorpoEDeposito(t *testing.T) {
-	loc := agendaTestLoc(t)
-	antes := time.Local
-	time.Local = loc
-	defer func() { time.Local = antes }()
-
-	// servidor do Beatitude falso: primeiro 404 (rota ainda nao existe), depois 200
-	var recebidos []map[string]interface{}
-	chamadas := 0
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != ponteAgendaRota || r.Header.Get("Authorization") != "Bearer bz_teste" {
-			t.Errorf("pedido inesperado: %s %s", r.Method, r.URL.Path)
-		}
-		chamadas++
-		if chamadas == 1 {
-			w.WriteHeader(http.StatusNotFound)
-			fmt.Fprint(w, `{"ok":false,"erro":"rota_desconhecida"}`)
-			return
-		}
-		var corpo map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&corpo)
-		recebidos = append(recebidos, corpo)
-		fmt.Fprint(w, `{"ok":true}`)
-	}))
-	defer srv.Close()
-
-	// agenda conectada contra o iCloud falso
-	icloud, _ := agendaServidorFalso(t)
-	defer icloud.Close()
-	dir := t.TempDir()
-	wd, _ := os.Getwd()
-	_ = os.Chdir(dir)
-	defer os.Chdir(wd)
-	_ = os.MkdirAll(filepath.Join(dir, "store"), 0o755)
-	initAgendaApple()
-	oldURL := agendaDiscoverURL
-	agendaDiscoverURL = icloud.URL + "/"
-	defer func() { agendaDiscoverURL = oldURL }()
-	if err := agendaConfigurar(context.Background(), "diego@example.com", "abcd-efgh-ijkl-mnop", nil, ""); err != nil {
-		t.Fatal(err)
+func TestAgendaEventoCampoAntigo(t *testing.T) {
+	var ev agendaEvento
+	if err := json.Unmarshal([]byte(`{"uid":"x","criado_pelo_beatitude":true}`), &ev); err != nil || !ev.CriadoPeloZap {
+		t.Fatalf("nome antigo: %v %+v", err, ev)
 	}
-	ponte.mu.Lock()
-	ponte.cfg = ponteConfig{Token: "bz_teste", URL: srv.URL}
-	ponte.mu.Unlock()
-	ponteAgenda.mu.Lock()
-	ponteAgenda.ultimoEm, ponteAgenda.proximoEm, ponteAgenda.forcar, ponteAgenda.ultimoErr = time.Time{}, time.Time{}, false, ""
-	ponteAgenda.mu.Unlock()
-
-	// 1a rodada: 404 -> recuo, sem erro na ponte
-	ponteEnviarAgenda()
-	if chamadas != 1 || !ponteAgenda.proximoEm.After(time.Now().Add(ponteAgendaRecuo-time.Minute)) {
-		t.Fatalf("esperava recuo depois do 404: chamadas=%d proximo=%v", chamadas, ponteAgenda.proximoEm)
+	ev = agendaEvento{}
+	if err := json.Unmarshal([]byte(`{"uid":"x","criado_pelo_zap":true}`), &ev); err != nil || !ev.CriadoPeloZap {
+		t.Fatalf("nome novo: %v %+v", err, ev)
 	}
-	// 2a rodada no mesmo minuto: nada (recuo)
-	ponteEnviarAgenda()
-	if chamadas != 1 {
-		t.Fatalf("devia respeitar o recuo, chamadas=%d", chamadas)
+	b, _ := json.Marshal(agendaEvento{CriadoPeloZap: true})
+	if !strings.Contains(string(b), `"criado_pelo_zap":true`) || strings.Contains(string(b), "beatitude") {
+		t.Fatalf("saída: %s", b)
 	}
-	// compromisso criado forca o deposito, que agora o servidor aceita
-	ponteAgendaDepois()
-	ponteEnviarAgenda()
-	if chamadas != 2 || len(recebidos) != 1 {
-		t.Fatalf("esperava deposito forcado: chamadas=%d recebidos=%d", chamadas, len(recebidos))
-	}
-	corpo := recebidos[0]
-	if corpo["fonte"] != "apple" || corpo["fuso"] != "America/Sao_Paulo" {
-		t.Errorf("corpo: %v", corpo)
-	}
-	evs, _ := corpo["eventos"].([]interface{})
-	// o iCloud falso tem eventos em out/2026; a janela e hoje+7, entao a lista depende da data.
-	// O que importa aqui e a forma: sem "notas" e sem "uid" em nenhum evento.
-	for _, e := range evs {
-		m := e.(map[string]interface{})
-		if _, tem := m["notas"]; tem {
-			t.Error("notas nunca vao ao servidor")
-		}
-		if _, tem := m["uid"]; tem {
-			t.Error("uid nao vai ao servidor")
-		}
-	}
-	// 3a rodada logo em seguida: cadencia de 30 min segura
-	ponteEnviarAgenda()
-	if chamadas != 2 {
-		t.Errorf("devia esperar a cadencia, chamadas=%d", chamadas)
-	}
-}
-
-func TestPonteAgendaCorpoLimites(t *testing.T) {
-	longo := strings.Repeat("x", 300)
-	conv := make([]string, 30)
-	for i := range conv {
-		conv[i] = longo
-	}
-	ev := agendaEvento{Titulo: longo, Calendario: longo, Local: longo, Quando: longo, Convidados: conv, Notas: "segredo", UID: "u"}
-	corpo := ponteAgendaCorpo([]agendaEvento{ev}, time.Now(), time.Now())
-	lista := corpo["eventos"].([]ponteEventoAgenda)
-	e := lista[0]
-	if len([]rune(e.Titulo)) > 200 || len([]rune(e.Calendario)) > 200 || len([]rune(e.Local)) > 200 || len([]rune(e.Quando)) > 80 {
-		t.Errorf("campos acima do limite do servidor: %d %d %d %d", len([]rune(e.Titulo)), len([]rune(e.Calendario)), len([]rune(e.Local)), len([]rune(e.Quando)))
-	}
-	if len(e.Convidados) != 20 || len([]rune(e.Convidados[0])) > 80 {
-		t.Errorf("convidados: %d, primeiro com %d runas", len(e.Convidados), len([]rune(e.Convidados[0])))
+	if !agendaUIDDoZap("beatitude-ab") || !agendaUIDDoZap("lumniazap-ab") || agendaUIDDoZap("outro-ab") {
+		t.Fatal("prefixos")
 	}
 }

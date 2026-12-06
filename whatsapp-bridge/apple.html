@@ -70,10 +70,10 @@
       <li>Toque em <b>Início de Sessão e Segurança</b>.</li>
       <li>Toque no cartão <b>Senhas específicas de apps</b> (“Ver detalhes”).</li>
       <li>Toque no <b>+</b> ao lado de “Senhas”.</li>
-      <li>Escreva <b>Beatitude</b> e toque em <b>Criar</b>. A Apple pode pedir a sua senha de novo.</li>
+      <li>Escreva <b>Lumnia Zap</b> e toque em <b>Criar</b>. A Apple pode pedir a sua senha de novo.</li>
       <li>Aparece uma senha de 16 letras, no formato <b>xxxx-xxxx-xxxx-xxxx</b>. <b>Ela aparece uma vez só.</b> Copie e cole aqui embaixo.</li>
     </ol>
-    <div class="nota">Fechou sem copiar? Sem problema: na mesma tela, toque no ⊖ ao lado de “Beatitude” para apagar e crie outra.</div>
+    <div class="nota">Fechou sem copiar? Sem problema: na mesma tela, toque no ⊖ ao lado de “Lumnia Zap” para apagar e crie outra.</div>
   </div>
 
   <div class="card" id="card-form">
@@ -89,7 +89,7 @@
 
   <div class="card hide" id="card-cals">
     <h2>3. Escolher os calendários</h2>
-    <p style="margin:0 0 6px">Desmarque os que o Beatitude <b>não</b> deve ler. Marque como <b>principal</b> o calendário onde ele grava quando você pedir um compromisso.</p>
+    <p style="margin:0 0 6px">Desmarque os que o Claude <b>não</b> deve ler. Marque como <b>principal</b> o calendário onde ele grava quando você pedir um compromisso.</p>
     <div id="cals"></div>
     <button class="btn" id="btn-salvar" onclick="salvar()">Salvar</button>
     <div class="msg" id="msg-salvar"></div>
@@ -99,16 +99,16 @@
     <h2>O que você está autorizando</h2>
     <ul style="margin:0;padding-left:20px">
       <li>A senha de app é uma chave separada da sua senha da Apple. Não dá acesso ao iPhone, às fotos nem às compras.</li>
-      <li>Pela natureza dessa chave, ela permitiria ler também o e-mail e os contatos do iCloud. <b>O Beatitude usa só a agenda</b>, e isso está travado no código, não numa promessa.</li>
-      <li>A chave fica guardada <b>neste computador</b>, não nos servidores da Lumnia. O servidor recebe só o que o brief precisa: os compromissos do dia e dos próximos dias.</li>
-      <li>O Beatitude nunca apaga nem altera um compromisso que ele não criou, e nunca aceita nem recusa convites por você.</li>
-      <li>Para cancelar: account.apple.com → Início de Sessão e Segurança → Senhas específicas de apps → ⊖ ao lado de “Beatitude”. Na mesma hora o Beatitude deixa de enxergar a agenda e esta página avisa.</li>
+      <li>Pela natureza dessa chave, ela permitiria ler também o e-mail e os contatos do iCloud. <b>O Lumnia Zap usa só a agenda</b>, e isso está travado no código, não numa promessa.</li>
+      <li>A chave fica guardada <b>neste computador</b>, não nos servidores da Lumnia. Os compromissos vão só para o Claude deste computador, quando ele pede.</li>
+      <li>O Lumnia Zap nunca apaga nem altera um compromisso que ele não criou, e nunca aceita nem recusa convites por você.</li>
+      <li>Para cancelar: account.apple.com → Início de Sessão e Segurança → Senhas específicas de apps → ⊖ ao lado de “Lumnia Zap” (ou do nome que você deu à senha). Na mesma hora o Claude deixa de enxergar a agenda e esta página avisa.</li>
     </ul>
   </div>
 
   <div class="card hide" id="card-desc">
     <h2>Desconectar</h2>
-    <p style="margin:0 0 4px">Apaga a senha deste computador. Depois, revogue a senha “Beatitude” também na Apple.</p>
+    <p style="margin:0 0 4px">Apaga a senha deste computador. Depois, revogue a senha de app também na Apple.</p>
     <button class="btn danger" onclick="desconectar()">Desconectar a Agenda da Apple</button>
     <div class="msg" id="msg-desc"></div>
   </div>
@@ -218,13 +218,13 @@ async function salvar() {
     cfg = r.config; $('senha').value = '';
     mostrarEstado(cfg); desenharCals(cfg.calendarios, cfg.principal);
     $('senha-dica').classList.remove('hide'); $('card-desc').classList.remove('hide');
-    m.className = 'msg ok'; m.textContent = 'Pronto. A partir de agora o Beatitude e o seu Claude enxergam a agenda do iPhone.';
+    m.className = 'msg ok'; m.textContent = 'Pronto. A partir de agora o seu Claude enxerga a agenda do iPhone.';
     window.scrollTo({top: 0, behavior: 'smooth'});
   } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
   b.disabled = false;
 }
 async function desconectar() {
-  if (!confirm('Apagar a senha de app deste computador? O Beatitude deixa de ver a agenda do iPhone.')) return;
+  if (!confirm('Apagar a senha de app deste computador? O Claude deixa de ver a agenda do iPhone.')) return;
   const m = $('msg-desc');
   try {
     await api('/api/agenda/desconectar', {});
@@ -232,7 +232,7 @@ async function desconectar() {
     $('senha').value = ''; $('apple_id').value = '';
     $('card-cals').classList.add('hide'); $('card-desc').classList.add('hide'); $('senha-dica').classList.add('hide');
     $('msg-testar').textContent = ''; $('msg-salvar').textContent = '';
-    m.className = 'msg ok'; m.textContent = 'Desconectada. Lembre de revogar a senha “Beatitude” na Apple.';
+    m.className = 'msg ok'; m.textContent = 'Desconectada. Lembre de revogar a senha de app na Apple.';
     await carregar();
   } catch (e) { m.className = 'msg err'; m.textContent = e.message; }
 }

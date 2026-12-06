@@ -157,14 +157,6 @@ func instalar() error {
 	}
 	anotar("uv em uso: %s", uv)
 
-	// Claude Code (linha de comando) para o modulo Beatitude da ponte. Aditivo:
-	// se falhar, o Zap funciona igual e o painel oferece instalar depois.
-	if claudeCode, err := garantirClaudeCode(home); err != nil {
-		anotar("Claude Code: não instalado agora (%v); o painel oferece depois", err)
-	} else {
-		anotar("Claude Code em uso: %s", claudeCode)
-	}
-
 	etapa(4)
 	var avisoCodex string
 	var claudesCfg []string
@@ -712,33 +704,6 @@ func garantirUV(home string) (string, error) {
 		return "", fmt.Errorf("uv não apareceu em %s", uv)
 	}
 	return uv, nil
-}
-
-// garantirClaudeCode instala o Claude Code (CLI) se ainda nao houver. E o que
-// o modulo Beatitude da ponte chama, sem tela, para atender pedidos do grupo.
-// O login fica para o painel (um clique, abre o navegador).
-func garantirClaudeCode(home string) (string, error) {
-	candidatos := []string{
-		filepath.Join(home, ".local", "bin", "claude"),
-		filepath.Join(home, ".claude", "local", "claude"),
-		"/opt/homebrew/bin/claude",
-		"/usr/local/bin/claude",
-	}
-	for _, c := range candidatos {
-		if st, err := os.Stat(c); err == nil && !st.IsDir() {
-			return c, nil
-		}
-	}
-	cmd := exec.Command("/bin/bash", "-c", "curl -fsSL https://claude.ai/install.sh | bash")
-	cmd.Env = append(os.Environ(), "HOME="+home)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return "", fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-	}
-	claude := filepath.Join(home, ".local", "bin", "claude")
-	if _, err := os.Stat(claude); err != nil {
-		return "", fmt.Errorf("claude não apareceu em %s", claude)
-	}
-	return claude, nil
 }
 
 // ------------------------------------------------------------------ Claude

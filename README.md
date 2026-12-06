@@ -199,7 +199,7 @@ que ele mesmo criou), não aceita nem recusa convites, não cria evento com
 convidados (no iCloud isso dispara o convite na hora), e não lê e-mail nem
 contatos do iCloud, embora a senha de app em tese permitisse — o cliente só
 fala com a pasta de calendários, e isso está no código. Para revogar, apague a
-senha "Beatitude" (ou o nome que deu) na mesma tela da Apple; o Zap percebe na
+senha de app que você criou para o Zap na mesma tela da Apple; o Zap percebe na
 próxima leitura e a página avisa.
 
 ### Aviso honesto

@@ -169,12 +169,6 @@ func claudeSinalHandler(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "json inválido", http.StatusBadRequest)
 		return
 	}
-	// O mordomo do Beatitude usa o mesmo servidor MCP pelo Claude Code: a
-	// leitura dele não prova nada sobre o Claude Desktop e fica fora do cartão.
-	if strings.EqualFold(strings.TrimSpace(c.Cliente), "beatitude") {
-		writeJSON(w, map[string]bool{"ok": true})
-		return
-	}
 	s := sinalClaude{Em: time.Now(), DBID: limitar(c.DBID, 64), Ferramenta: limitar(c.Ferramenta, 64), VersaoMCP: limitar(c.VersaoMCP, 32), Cliente: limitar(c.Cliente, 40)}
 	meu := panelMetaGet("db_id")
 	ligacao.mu.Lock()
@@ -415,7 +409,7 @@ func repararConfigClaude(pastas []string, servidor, uv string) ([]string, error)
 }
 
 func claudeRepararHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	tipo := instalacaoTipo()
@@ -424,7 +418,6 @@ func claudeRepararHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if claudeAbertoPonte() {
-		zeladorPausar("claude", 30*time.Minute) // a pessoa vai fechar o Claude: o zelador não reabre no meio
 		sair := "Feche o Claude com Cmd+Q"
 		if runtime.GOOS == "windows" {
 			sair = "Saia do Claude pela bandeja (botão direito no ícone perto do relógio → Sair)"
@@ -459,7 +452,7 @@ func novoCodigoTeste() string {
 }
 
 func testeClaudeHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	client := panel.client
@@ -540,7 +533,7 @@ func onboardingResumo() map[string]interface{} {
 }
 
 func onboardingHandler(w http.ResponseWriter, r *http.Request) {
-	if !beatitudeExigePainel(w, r) {
+	if !exigePainel(w, r) {
 		return
 	}
 	var c struct {

@@ -12,12 +12,11 @@ package main
 // extrai numa pasta temporaria ao lado, troca os arquivos por rename (nunca
 // sobrescreve um binario assinado no lugar — ver escreverArquivo no
 // instalador), guarda o binario anterior como whatsapp-bridge.anterior e pede
-// ao launchd (ou ao systemd) para reinicia-la. A sessao do WhatsApp, as
+// ao launchd para reinicia-la. A sessao do WhatsApp, as
 // configuracoes e o store/ nao sao tocados.
 //
 // Opcional: "atualizar sozinho de madrugada" (store/atualizacao.json). Com
-// isso ligado, a ponte aplica a versao nova entre 3h e 4h, horario em que
-// nenhuma rotina do Beatitude roda. Vem desligado.
+// isso ligado, a ponte aplica a versao nova entre 3h e 4h. Vem desligado.
 
 import (
 	"archive/tar"
@@ -87,10 +86,6 @@ func atualizacaoPacote() (string, error) {
 	switch runtime.GOOS + "/" + runtime.GOARCH {
 	case "darwin/arm64":
 		return "lumnia-zap-arm64.tar.gz", nil
-	case "linux/amd64":
-		return "lumnia-zap-linux-amd64.tar.gz", nil
-	case "linux/arm64":
-		return "lumnia-zap-linux-arm64.tar.gz", nil
 	}
 	return "", fmt.Errorf("sem pacote de atualização para %s/%s", runtime.GOOS, runtime.GOARCH)
 }
@@ -233,7 +228,7 @@ func atualizacaoIniciar() error {
 	}
 	go func() {
 		if err := atualizacaoAplicar(v); err != nil {
-			atualizacaoEstado("erro", beatitudeCurto(err.Error(), 300))
+			atualizacaoEstado("erro", curto(err.Error(), 300))
 			return
 		}
 		atualizacaoEstado("reiniciando", "")
@@ -412,14 +407,12 @@ func atualizacaoCopiar(de, para string, modo os.FileMode) error {
 }
 
 // atualizacaoReiniciar pede ao supervisor para subir a ponte nova. Se nao
-// houver supervisor, sai: o launchd (KeepAlive) ou o systemd sobem de novo.
+// houver supervisor, sai: o launchd (KeepAlive) sobe de novo.
 func atualizacaoReiniciar() {
 	switch runtime.GOOS {
 	case "darwin":
 		uid := fmt.Sprint(os.Getuid())
 		_ = exec.Command("/bin/launchctl", "kickstart", "-k", "gui/"+uid+"/"+atualizacaoServico).Start()
-	case "linux":
-		_ = exec.Command("systemctl", "--user", "restart", "lumnia-zap.service").Start()
 	}
 	time.Sleep(3 * time.Second)
 	os.Exit(0)
@@ -470,7 +463,7 @@ func registerAtualizacaoRoutes() {
 		writeJSON(w, atualizacaoResumo())
 	}))
 	http.HandleFunc("/api/panel/atualizar", h(func(w http.ResponseWriter, r *http.Request) {
-		if !beatitudeExigePainel(w, r) {
+		if !exigePainel(w, r) {
 			return
 		}
 		if err := atualizacaoIniciar(); err != nil {
@@ -480,7 +473,7 @@ func registerAtualizacaoRoutes() {
 		writeJSON(w, map[string]interface{}{"ok": true})
 	}))
 	http.HandleFunc("/api/panel/atualizacao/sozinho", h(func(w http.ResponseWriter, r *http.Request) {
-		if !beatitudeExigePainel(w, r) {
+		if !exigePainel(w, r) {
 			return
 		}
 		var p struct {

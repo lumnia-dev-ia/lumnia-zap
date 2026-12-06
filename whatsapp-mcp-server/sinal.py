@@ -76,8 +76,8 @@ def _enviar(corpo):
 
 
 def cliente(mcp=None):
-    """Quem esta usando o servidor: LUMNIA_ZAP_CLIENTE (o mordomo do Beatitude
-    define "beatitude") ou o nome que o cliente MCP deu no initialize
+    """Quem esta usando o servidor: LUMNIA_ZAP_CLIENTE (quem roda o servidor
+    sem cliente MCP pode se identificar) ou o nome que o cliente MCP deu no initialize
     (claude-ai, codex...). Vazio se nao der para saber."""
     marcado = os.environ.get("LUMNIA_ZAP_CLIENTE", "").strip()
     if marcado:

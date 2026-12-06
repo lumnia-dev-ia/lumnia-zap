@@ -1,5 +1,36 @@
 # Mudanças
 
+## 1.2.0 — dezembro de 2026
+
+**O Lumnia Zap fica só com WhatsApp ↔ Claude**
+- O Beatitude (mordomo, grupo, ponte com o app, regras, bastão, navegador,
+  delegadas, marcas #bea, agendadas, transcritor do grupo, zelador) e a frota
+  (manutenção da nuvem e comandos do painel /frota) saem do Lumnia Zap e
+  passam a ser um programa próprio, o Beatitude Zap.
+- Quem tinha o Beatitude ligado vê um aviso no topo do painel e uma linha no
+  log. Os arquivos do Beatitude em store/ não são apagados.
+- O instalador do Mac deixa de instalar o Claude Code.
+- Sem pacote Linux: as máquinas da nuvem passam a usar o Beatitude Zap.
+- Porta 8080, pasta de dados, serviço dev.lumnia.zap e a entrada
+  "lumnia-zap" no Claude continuam iguais: atualizar não pede reconfigurar.
+
+**Desinstalar pelo painel**
+- No fim do painel, "Desinstalar o Lumnia Zap" (com confirmação): desconecta
+  do WhatsApp, tira o Zap do Claude e do Codex (sem mexer no resto da
+  configuração), tira o início automático e o atalho e apaga a pasta da
+  instalação. Só na instalação padrão do Mac e do Windows; na Store o painel
+  explica onde desinstalar. Recusa em computador com o Beatitude ligado.
+
+**Agenda da Apple continua**
+- Compromissos novos levam o UID com prefixo `lumniazap-`; os criados antes
+  (prefixo antigo) continuam reconhecidos como do Zap.
+- O campo `criado_pelo_beatitude` passa a ser `criado_pelo_zap` (a leitura
+  aceita o nome antigo).
+- A página /apple sugere o nome "Lumnia Zap" para a senha de app; senhas já
+  criadas continuam valendo.
+- No 405 do WhatsApp, o aviso ao suporte fica no log (antes ia pelo servidor
+  do Beatitude).
+
 ## Frota — dezembro de 2026 (05-12)
 
 **Computadores que se mantêm sozinhos (nuvem)**
